@@ -22,7 +22,7 @@ public class CanvasView extends StackPane {
     public static final double MIN_ZOOM = 0.1;
     public static final double MAX_ZOOM = 8.0;
     private static final int CHECKER_SIZE = 8;
-    private static final ImagePattern CHECKERBOARD = createCheckerboard();
+    public static final ImagePattern CHECKERBOARD = checkerboard(CHECKER_SIZE, 0xFFDCDCDC);
 
     private final Editor editor;
     private final Canvas imageCanvas = new Canvas();
@@ -128,14 +128,14 @@ public class CanvasView extends StackPane {
         }
     }
 
-    private static ImagePattern createCheckerboard() {
-        int tile = CHECKER_SIZE * 2;
+    public static ImagePattern checkerboard(int cellSize, int darkArgb) {
+        int tile = cellSize * 2;
         WritableImage img = new WritableImage(tile, tile);
         PixelWriter writer = img.getPixelWriter();
         for (int y = 0; y < tile; y++) {
             for (int x = 0; x < tile; x++) {
-                boolean light = ((x / CHECKER_SIZE) + (y / CHECKER_SIZE)) % 2 == 0;
-                writer.setArgb(x, y, light ? 0xFFFFFFFF : 0xFFDCDCDC);
+                boolean light = ((x / cellSize) + (y / cellSize)) % 2 == 0;
+                writer.setArgb(x, y, light ? 0xFFFFFFFF : darkArgb);
             }
         }
         return new ImagePattern(img, 0, 0, tile, tile, false);

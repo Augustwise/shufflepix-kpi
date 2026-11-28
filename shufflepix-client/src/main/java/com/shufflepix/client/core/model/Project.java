@@ -124,6 +124,13 @@ public class Project {
         this.dirty = false;
     }
 
+    public void syncRenamed(String newName, long newServerVersion) {
+        this.name = newName;
+        if (this.serverVersion != null && newServerVersion == this.serverVersion + 1) {
+            this.serverVersion = newServerVersion;
+        }
+    }
+
     public void detachFromServer() {
         this.serverId = null;
         this.serverVersion = null;

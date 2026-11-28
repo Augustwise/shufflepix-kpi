@@ -1,6 +1,7 @@
 package com.shufflepix.client.ui;
 
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Window;
 
@@ -29,6 +30,17 @@ public final class Dialogs {
         alert.setHeaderText(null);
         Optional<ButtonType> answer = alert.showAndWait();
         return answer.isPresent() && answer.get() == ButtonType.YES;
+    }
+
+    public static boolean retry(Window owner, String message) {
+        ButtonType retry = new ButtonType("Повторити спробу", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Скасувати", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.ERROR, message, retry, cancel);
+        alert.initOwner(owner);
+        alert.setTitle("Помилка з'єднання");
+        alert.setHeaderText(null);
+        Optional<ButtonType> answer = alert.showAndWait();
+        return answer.isPresent() && answer.get() == retry;
     }
 
     private static void show(Window owner, Alert.AlertType type, String title, String message) {

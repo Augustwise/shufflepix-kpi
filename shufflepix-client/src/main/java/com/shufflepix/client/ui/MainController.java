@@ -31,6 +31,7 @@ import com.shufflepix.client.remote.ServerUnavailableException;
 import com.shufflepix.client.ui.dialog.BlurDialog;
 import com.shufflepix.client.ui.dialog.NewImageDialog;
 import com.shufflepix.client.ui.dialog.ProjectCatalogDialog;
+import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.ProjectSummaryDto;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -63,6 +64,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class MainController {
     private final Editor editor;
@@ -324,7 +329,7 @@ public class MainController {
                 offerExportOnServerUnavailable(e);
                 return;
             } catch (RemoteException e) {
-                if ("NAME_CONFLICT".equals(e.getCode())) {
+                if (e.isNameConflict()) {
                     Dialogs.error(stage, e.getMessage());
                     continue;
                 }
@@ -341,7 +346,7 @@ public class MainController {
         }
     }
 
-    private java.util.Optional<String> promptProjectName(String initialValue) {
+    private Optional<String> promptProjectName(String initialValue) {
         while (true) {
             TextInputDialog nameDialog = new TextInputDialog(initialValue);
             nameDialog.initOwner(stage);
@@ -350,14 +355,14 @@ public class MainController {
             nameDialog.setContentText("Назва проєкту:");
             var result = nameDialog.showAndWait();
             if (result.isEmpty()) {
-                return java.util.Optional.empty();
+                return Optional.empty();
             }
             String trimmed = result.get().strip();
             if (trimmed.isEmpty()) {
                 Dialogs.warning(stage, "Назва проєкту не може бути порожньою.");
                 continue;
             }
-            return java.util.Optional.of(trimmed);
+            return Optional.of(trimmed);
         }
     }
 
@@ -374,18 +379,21 @@ public class MainController {
         }
         while (true) {
             ProjectCatalogDialog dialog = new ProjectCatalogDialog(stage, storage, ProjectCatalogDialog.Mode.OPEN);
+            Optional<UUID> selected;
             try {
-                dialog.reload();
-            } catch (RuntimeException e) {
-                showError(e);
-                return;
+                if (!loadCatalogWithRetry(dialog)) {
+                    return;
+                }
+                selected = dialog.showAndWait().map(ProjectSummaryDto::id);
+            } finally {
+                dialog.closeLoader();
             }
-            var selected = dialog.showAndWait().map(ProjectSummaryDto::id);
             if (selected.isEmpty()) {
                 return;
             }
+            UUID projectId = selected.get();
             try {
-                Project opened = storage.open(selected.get());
+                Project opened = storage.open(projectId);
                 for (Layer layer : opened.getLayers()) {
                     if (layer.isVisible()) {
                         layer.getRendered().getImage();
@@ -398,6 +406,7 @@ public class MainController {
                 return;
             } catch (RemoteException e) {
                 if (e.isNotFound()) {
+                    onServerProjectDeleted(projectId);
                     Dialogs.warning(stage, "Проєкт не знайдено на сервері. Каталог буде оновлено.");
                     continue;
                 }
@@ -413,10 +422,86 @@ public class MainController {
     @FXML
     private void onManageProjects() {
         ProjectCatalogDialog dialog = new ProjectCatalogDialog(stage, storage, ProjectCatalogDialog.Mode.MANAGE);
-        safely(() -> {
-            dialog.reload();
+        dialog.setBeforeProjectDelete(this::preloadLayersIfOpenProject);
+        dialog.setOnProjectDeleted(this::onServerProjectDeleted);
+        dialog.setOnProjectRenamed(this::onServerProjectRenamed);
+        try {
+            if (!loadCatalogWithRetry(dialog)) {
+                return;
+            }
             dialog.showAndWait();
-        });
+        } finally {
+            dialog.closeLoader();
+        }
+    }
+
+    private boolean loadCatalogWithRetry(ProjectCatalogDialog dialog) {
+        return loadCatalogWithRetry(dialog, msg -> Dialogs.retry(stage, msg), this::showError);
+    }
+
+    public static boolean loadCatalogWithRetry(ProjectCatalogDialog dialog,
+                                               Predicate<String> retryPrompt,
+                                               Consumer<RuntimeException> errorHandler) {
+        while (true) {
+            try {
+                dialog.reload();
+                return true;
+            } catch (ServerUnavailableException e) {
+                if (!retryPrompt.test(e.getMessage())) {
+                    return false;
+                }
+            } catch (RuntimeException e) {
+                errorHandler.accept(e);
+                return false;
+            }
+        }
+    }
+
+    public void preloadLayersIfOpenProject(UUID projectId) {
+        Project current = editor.getProject();
+        if (projectId != null && projectId.equals(current.getServerId())) {
+            for (Layer layer : current.getLayers()) {
+                try {
+                    layer.getContent().getImage();
+                } catch (RuntimeException ignored) {
+                    // Якщо вміст шару вже недоступний, залишаємо поточний стан у пам'яті
+                }
+            }
+        }
+    }
+
+    public void onServerProjectDeleted(UUID projectId) {
+        Project current = editor.getProject();
+        if (projectId != null && projectId.equals(current.getServerId())) {
+            current.detachFromServer();
+            current.markDirty();
+            if (statusLabel != null) {
+                setStatus("Проєкт «" + current.getName() + "» видалено із сервера; він залишається відкритим локально");
+            }
+            if (layerList != null) {
+                refresh();
+            } else {
+                refreshTitle();
+            }
+        }
+    }
+
+    public void onServerProjectRenamed(ProjectDto updated) {
+        if (updated == null || updated.id() == null) {
+            return;
+        }
+        Project current = editor.getProject();
+        if (updated.id().equals(current.getServerId())) {
+            current.syncRenamed(updated.name(), updated.version());
+            if (statusLabel != null) {
+                setStatus("Проєкт перейменовано на «" + updated.name() + "»");
+            }
+            if (layerList != null) {
+                refresh();
+            } else {
+                refreshTitle();
+            }
+        }
     }
 
     @FXML

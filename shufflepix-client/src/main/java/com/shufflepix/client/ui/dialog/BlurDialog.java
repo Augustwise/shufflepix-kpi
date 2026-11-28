@@ -2,6 +2,7 @@ package com.shufflepix.client.ui.dialog;
 
 import com.shufflepix.client.core.effect.BlurEffect;
 import com.shufflepix.client.core.image.RasterImage;
+import com.shufflepix.client.ui.CanvasView;
 import javafx.geometry.Pos;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -11,19 +12,16 @@ import javafx.scene.control.Slider;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
-import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.ImagePattern;
 import javafx.stage.Window;
 
 public class BlurDialog extends Dialog<Integer> {
     private static final int MAX_PREVIEW_WIDTH = 360;
     private static final int MAX_PREVIEW_HEIGHT = 240;
-    private static final int CHECKER_SIZE = 8;
 
     public BlurDialog(Window owner) {
         this(owner, null);
@@ -53,7 +51,7 @@ public class BlurDialog extends Dialog<Integer> {
             previewFrame.setAlignment(Pos.CENTER);
             previewFrame.setPrefSize(previewSource.getWidth(), previewSource.getHeight());
             previewFrame.setMaxSize(previewSource.getWidth(), previewSource.getHeight());
-            previewFrame.setBackground(new Background(new BackgroundFill(createCheckerboard(), null, null)));
+            previewFrame.setBackground(new Background(new BackgroundFill(CanvasView.CHECKERBOARD, null, null)));
             previewFrame.setStyle("-fx-border-color: #b0b0b0; -fx-border-width: 1px;");
 
             StackPane previewContainer = new StackPane(previewFrame);
@@ -134,18 +132,5 @@ public class BlurDialog extends Dialog<Integer> {
         double top = c00 + (c10 - c00) * fx;
         double bottom = c01 + (c11 - c01) * fx;
         return (int) Math.round(top + (bottom - top) * fy);
-    }
-
-    private static ImagePattern createCheckerboard() {
-        int tile = CHECKER_SIZE * 2;
-        WritableImage img = new WritableImage(tile, tile);
-        PixelWriter writer = img.getPixelWriter();
-        for (int y = 0; y < tile; y++) {
-            for (int x = 0; x < tile; x++) {
-                boolean light = ((x / CHECKER_SIZE) + (y / CHECKER_SIZE)) % 2 == 0;
-                writer.setArgb(x, y, light ? 0xFFFFFFFF : 0xFFDCDCDC);
-            }
-        }
-        return new ImagePattern(img, 0, 0, tile, tile, false);
     }
 }

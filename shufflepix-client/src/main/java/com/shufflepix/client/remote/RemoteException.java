@@ -25,4 +25,12 @@ public class RemoteException extends RuntimeException {
     public boolean isVersionConflict() {
         return status == 409 && "VERSION_CONFLICT".equals(code);
     }
+
+    public boolean isNameConflict() {
+        return "NAME_CONFLICT".equals(code);
+    }
+
+    public boolean isInvalidRequest() {
+        return "INVALID_REQUEST".equals(code);
+    }
 }
