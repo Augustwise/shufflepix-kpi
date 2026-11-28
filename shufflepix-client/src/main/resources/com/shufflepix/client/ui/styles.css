@@ -32,3 +32,25 @@
 .status-bar {
     -fx-background-color: #e0e0e0;
 }
+
+.layer-name-label {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.list-cell:filled:selected .layer-name-label {
+    -fx-text-fill: -fx-selection-bar-text;
+}
+
+.layer-rename-field {
+    -fx-padding: 1 4 1 4;
+}
+
+.layer-cell-drop-above {
+    -fx-border-color: #2a7ae2 transparent transparent transparent;
+    -fx-border-width: 2px 0 0 0;
+}
+
+.layer-cell-drop-below {
+    -fx-border-color: transparent transparent #2a7ae2 transparent;
+    -fx-border-width: 0 0 2px 0;
+}

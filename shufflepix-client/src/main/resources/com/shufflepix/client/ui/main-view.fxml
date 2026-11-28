@@ -99,7 +99,7 @@
                 <Button text="▲" onAction="#onLayerUp"><tooltip><Tooltip text="Вгору"/></tooltip></Button>
                 <Button text="▼" onAction="#onLayerDown"><tooltip><Tooltip text="Вниз"/></tooltip></Button>
             </HBox>
-            <Label text="Непрозорість"/>
+            <Label fx:id="opacityLabel" text="Непрозорість: 100 %"/>
             <Slider fx:id="opacitySlider" min="0" max="100" value="100" showTickLabels="true" majorTickUnit="25"/>
             <Label text="Ефекти шару"/>
             <ListView fx:id="effectList" prefHeight="120"/>

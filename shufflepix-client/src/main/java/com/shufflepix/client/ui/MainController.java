@@ -31,14 +31,19 @@ import com.shufflepix.client.remote.ServerUnavailableException;
 import com.shufflepix.client.ui.dialog.BlurDialog;
 import com.shufflepix.client.ui.dialog.NewImageDialog;
 import com.shufflepix.client.ui.dialog.ProjectCatalogDialog;
+import com.shufflepix.common.api.Limits;
 import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.ProjectSummaryDto;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -46,17 +51,27 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DataFormat;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.text.Font;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -64,12 +79,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public class MainController {
+    private static final String LAYER_DRAG_MIME = "application/x-shufflepix-layer-index";
+    private static final String DROP_ABOVE_CLASS = "layer-cell-drop-above";
+    private static final String DROP_BELOW_CLASS = "layer-cell-drop-below";
+
     private final Editor editor;
     private final ImageFileService files;
     private final ProjectStorage storage;
@@ -81,6 +101,7 @@ public class MainController {
             "ellipse", new EllipseTool(),
             "eraser", PencilTool.eraser(),
             "text", new TextTool());
+    private final List<LayerCell> renderedLayerCells = new ArrayList<>();
 
     @FXML private ToggleGroup toolGroup;
     @FXML private Spinner<Integer> lineWidthSpinner;
@@ -90,6 +111,7 @@ public class MainController {
     @FXML private ScrollPane canvasScroll;
     @FXML private ListView<Layer> layerList;
     @FXML private Button removeLayerButton;
+    @FXML private Label opacityLabel;
     @FXML private Slider opacitySlider;
     @FXML private ListView<String> effectList;
     @FXML private HBox paletteBox;
@@ -101,6 +123,13 @@ public class MainController {
     private Stage stage;
     private CanvasView canvasView;
     private boolean refreshing;
+    private boolean updatingOpacitySlider;
+    private Layer opacityPreviewLayer;
+    private double opacityBeforePreview;
+    private LayerCell activeRenameCell;
+    private Layer draggedLayer;
+    private Consumer<String> errorReporter = message -> Dialogs.error(stage, message);
+    private Consumer<String> warningReporter = message -> Dialogs.warning(stage, message);
 
     public MainController(Editor editor, ImageFileService files, ProjectStorage storage) {
         this.editor = editor;
@@ -128,12 +157,35 @@ public class MainController {
         fontSizeSpinner.setValueFactory(new javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory(6, 200, 16));
         fontSizeSpinner.valueProperty().addListener((o, a, v) -> editor.setFontSize(v));
 
-        layerList.setCellFactory(v -> new LayerCell());
+        layerList.setCellFactory(v -> {
+            LayerCell cell = new LayerCell();
+            renderedLayerCells.add(cell);
+            return cell;
+        });
         layerList.getSelectionModel().selectedIndexProperty().addListener((o, a, index) -> onLayerSelected(index.intValue()));
         opacitySlider.valueChangingProperty().addListener((o, wasChanging, changing) -> {
-            if (!changing) {
-                onOpacityChanged();
+            if (refreshing || updatingOpacitySlider) {
+                return;
             }
+            if (changing) {
+                beginOpacityPreview();
+            } else {
+                commitOpacityPreview();
+            }
+        });
+        opacitySlider.pressedProperty().addListener((o, wasPressed, pressed) -> {
+            if (refreshing || updatingOpacitySlider) {
+                return;
+            }
+            if (!pressed && !opacitySlider.isValueChanging() && opacityPreviewLayer != null) {
+                commitOpacityPreview();
+            }
+        });
+        opacitySlider.valueProperty().addListener((o, oldVal, newVal) -> {
+            if (refreshing || updatingOpacitySlider || newVal == null) {
+                return;
+            }
+            onOpacityValueChanged(newVal.doubleValue());
         });
 
         editor.setTextInputHandler(this::onTextRequested);
@@ -220,11 +272,13 @@ public class MainController {
 
     @FXML
     private void onUndo() {
+        cancelOpacityPreview();
         safely(editor::undo);
     }
 
     @FXML
     private void onRedo() {
+        cancelOpacityPreview();
         safely(editor::redo);
     }
 
@@ -512,31 +566,101 @@ public class MainController {
 
     @FXML
     private void onRemoveLayer() {
-        Project project = editor.getProject();
-        safely(() -> editor.execute(new RemoveLayerCommand(project, project.getActiveIndex())));
+        removeLayer(editor.getProject().getActiveLayer());
     }
 
     @FXML
     private void onDuplicateLayer() {
-        safely(() -> editor.execute(AddLayerCommand.duplicateActive(editor.getProject())));
+        duplicateLayer(editor.getProject().getActiveLayer());
     }
 
     @FXML
     private void onLayerUp() {
-        Project project = editor.getProject();
-        int i = project.getActiveIndex();
-        if (i < project.getLayers().size() - 1) {
-            safely(() -> editor.execute(new MoveLayerCommand(project, i, i + 1)));
-        }
+        int i = editor.getProject().getActiveIndex();
+        moveLayer(i, i + 1);
     }
 
     @FXML
     private void onLayerDown() {
-        Project project = editor.getProject();
-        int i = project.getActiveIndex();
-        if (i > 0) {
-            safely(() -> editor.execute(new MoveLayerCommand(project, i, i - 1)));
+        int i = editor.getProject().getActiveIndex();
+        moveLayer(i, i - 1);
+    }
+
+    void removeLayer(Layer layer) {
+        if (layer == null) {
+            return;
         }
+        cancelOpacityPreview();
+        Project project = editor.getProject();
+        if (project.getLayers().size() <= 1) {
+            return;
+        }
+        int index = project.indexOf(layer);
+        if (index >= 0) {
+            safely(() -> editor.execute(new RemoveLayerCommand(project, index)));
+        }
+    }
+
+    void duplicateLayer(Layer layer) {
+        if (layer == null) {
+            return;
+        }
+        cancelOpacityPreview();
+        Project project = editor.getProject();
+        int index = project.indexOf(layer);
+        if (index < 0) {
+            return;
+        }
+        try {
+            AddLayerCommand command = AddLayerCommand.duplicateLayer(project, index);
+            Layer copy = command.getLayer();
+            if (copy.isVisible() && !copy.getEffects().isEmpty()) {
+                copy.getRendered().getImage();
+            }
+            editor.execute(command);
+        } catch (OutOfMemoryError e) {
+            showErrorMessage("Недостатньо оперативної пам'яті для створення копії шару «" + layer.getName() + "».");
+        } catch (RuntimeException e) {
+            showError(e);
+        }
+        refresh();
+    }
+
+    void renameLayer(Layer layer, String newName) {
+        if (layer == null) {
+            return;
+        }
+        Project project = editor.getProject();
+        if (project.indexOf(layer) < 0) {
+            return;
+        }
+        String trimmed = newName == null ? "" : newName.strip();
+        if (trimmed.isEmpty()) {
+            setStatus("Назва шару не може бути порожньою");
+            return;
+        }
+        if (trimmed.length() > Limits.MAX_NAME_LENGTH) {
+            warningReporter.accept("Назва шару не може бути довшою за " + Limits.MAX_NAME_LENGTH + " символів.");
+            return;
+        }
+        if (trimmed.equals(layer.getName())) {
+            return;
+        }
+        cancelOpacityPreview();
+        safely(() -> editor.execute(new ChangeLayerCommand(project, layer,
+                trimmed, layer.isVisible(), layer.getOpacity())));
+    }
+
+    void moveLayer(int fromModelIndex, int toModelIndex) {
+        Project project = editor.getProject();
+        int size = project.getLayers().size();
+        if (fromModelIndex < 0 || fromModelIndex >= size
+                || toModelIndex < 0 || toModelIndex >= size
+                || fromModelIndex == toModelIndex) {
+            return;
+        }
+        cancelOpacityPreview();
+        safely(() -> editor.execute(new MoveLayerCommand(project, fromModelIndex, toModelIndex)));
     }
 
     @FXML
@@ -553,18 +677,81 @@ public class MainController {
         if (refreshing || viewIndex < 0) {
             return;
         }
+        cancelOpacityPreview();
         Project project = editor.getProject();
         project.setActiveIndex(project.getLayers().size() - 1 - viewIndex);
         refreshLayerDetails();
     }
 
-    private void onOpacityChanged() {
+    private void beginOpacityPreview() {
+        if (opacityPreviewLayer == null) {
+            Layer active = editor.getProject().getActiveLayer();
+            opacityPreviewLayer = active;
+            opacityBeforePreview = active.getOpacity();
+        }
+    }
+
+    private void onOpacityValueChanged(double sliderValue) {
+        double opacity = clampOpacity(sliderValue / 100.0);
+        if (opacitySlider.isValueChanging() || opacitySlider.isPressed()) {
+            beginOpacityPreview();
+            if (opacityPreviewLayer != null) {
+                opacityPreviewLayer.setOpacity(opacity);
+                updateOpacityLabel(opacity);
+                canvasView.redraw();
+            }
+            return;
+        }
+        if (opacityPreviewLayer != null) {
+            commitOpacityPreview();
+            return;
+        }
         Project project = editor.getProject();
         Layer layer = project.getActiveLayer();
-        double opacity = opacitySlider.getValue() / 100.0;
         if (Math.abs(opacity - layer.getOpacity()) > 1e-9) {
             safely(() -> editor.execute(new ChangeLayerCommand(project, layer,
                     layer.getName(), layer.isVisible(), opacity)));
+        }
+    }
+
+    private void commitOpacityPreview() {
+        Layer layer = opacityPreviewLayer;
+        if (layer == null) {
+            return;
+        }
+        double startOpacity = opacityBeforePreview;
+        opacityPreviewLayer = null;
+
+        Project project = editor.getProject();
+        if (project.indexOf(layer) < 0) {
+            return;
+        }
+        double targetOpacity = clampOpacity(opacitySlider.getValue() / 100.0);
+        layer.setOpacity(startOpacity);
+        if (Math.abs(targetOpacity - startOpacity) > 1e-9) {
+            safely(() -> editor.execute(new ChangeLayerCommand(project, layer,
+                    layer.getName(), layer.isVisible(), targetOpacity)));
+        } else {
+            updateOpacityLabel(startOpacity);
+            canvasView.redraw();
+        }
+    }
+
+    private void cancelOpacityPreview() {
+        Layer layer = opacityPreviewLayer;
+        if (layer != null) {
+            opacityPreviewLayer = null;
+            layer.setOpacity(opacityBeforePreview);
+        }
+    }
+
+    private static double clampOpacity(double value) {
+        return Math.max(0.0, Math.min(1.0, value));
+    }
+
+    private void updateOpacityLabel(double opacity) {
+        if (opacityLabel != null) {
+            opacityLabel.setText("Непрозорість: " + Math.round(clampOpacity(opacity) * 100.0) + " %");
         }
     }
 
@@ -579,6 +766,9 @@ public class MainController {
     }
 
     public void cancelTool() {
+        if (activeRenameCell != null) {
+            activeRenameCell.cancelRename();
+        }
         editor.getTool().onCancel(editor);
     }
 
@@ -600,6 +790,7 @@ public class MainController {
     }
 
     private void refresh() {
+        cancelOpacityPreview();
         refreshing = true;
         try {
             Project project = editor.getProject();
@@ -607,6 +798,7 @@ public class MainController {
             Collections.reverse(topFirst);
             layerList.getItems().setAll(topFirst);
             layerList.getSelectionModel().select(topFirst.size() - 1 - project.getActiveIndex());
+            layerList.refresh();
             removeLayerButton.setDisable(project.getLayers().size() == 1);
             refreshLayerDetails();
 
@@ -623,7 +815,13 @@ public class MainController {
 
     private void refreshLayerDetails() {
         Layer layer = editor.getProject().getActiveLayer();
-        opacitySlider.setValue(layer.getOpacity() * 100);
+        updatingOpacitySlider = true;
+        try {
+            opacitySlider.setValue(layer.getOpacity() * 100.0);
+            updateOpacityLabel(layer.getOpacity());
+        } finally {
+            updatingOpacitySlider = false;
+        }
         effectList.getItems().setAll(layer.getEffects().stream().map(Effect::getDisplayName).toList());
     }
 
@@ -640,12 +838,16 @@ public class MainController {
     }
 
     private void setStatus(String text) {
-        statusLabel.setText(text);
+        if (statusLabel != null) {
+            statusLabel.setText(text);
+        }
     }
 
     private void safely(Runnable action) {
         try {
             action.run();
+        } catch (OutOfMemoryError e) {
+            showErrorMessage("Недостатньо оперативної пам'яті для виконання операції.");
         } catch (RuntimeException e) {
             showError(e);
         }
@@ -663,7 +865,95 @@ public class MainController {
         } else {
             message = "Непередбачена помилка: " + e;
         }
-        Dialogs.error(stage, message);
+        showErrorMessage(message);
+    }
+
+    private void showErrorMessage(String message) {
+        errorReporter.accept(message);
+    }
+
+    void setErrorReporter(Consumer<String> errorReporter) {
+        this.errorReporter = Objects.requireNonNull(errorReporter, "errorReporter");
+    }
+
+    void setWarningReporter(Consumer<String> warningReporter) {
+        this.warningReporter = Objects.requireNonNull(warningReporter, "warningReporter");
+    }
+
+    ListView<Layer> getLayerList() {
+        return layerList;
+    }
+
+    Slider getOpacitySlider() {
+        return opacitySlider;
+    }
+
+    Label getOpacityLabel() {
+        return opacityLabel;
+    }
+
+    CanvasView getCanvasView() {
+        return canvasView;
+    }
+
+    Button getRemoveLayerButton() {
+        return removeLayerButton;
+    }
+
+    List<LayerCell> getRenderedLayerCells() {
+        return Collections.unmodifiableList(renderedLayerCells);
+    }
+
+    private static DataFormat layerDragFormat() {
+        DataFormat existing = DataFormat.lookupMimeType(LAYER_DRAG_MIME);
+        return existing != null ? existing : new DataFormat(LAYER_DRAG_MIME);
+    }
+
+    static int parseDraggedLayerIndex(Object raw) {
+        if (raw instanceof Integer index) {
+            return index >= 0 ? index : -1;
+        }
+        String text = null;
+        if (raw instanceof String s) {
+            text = s;
+        } else if (raw instanceof ByteBuffer buffer) {
+            ByteBuffer view = buffer.duplicate();
+            byte[] bytes = new byte[view.remaining()];
+            view.get(bytes);
+            text = new String(bytes, StandardCharsets.UTF_8);
+        }
+        if (text == null) {
+            return -1;
+        }
+        try {
+            int parsed = Integer.parseInt(text.strip());
+            return parsed >= 0 ? parsed : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private int resolveDraggedModelIndex(Dragboard db) {
+        if (draggedLayer != null) {
+            return editor.getProject().indexOf(draggedLayer);
+        }
+        DataFormat dragFormat = layerDragFormat();
+        if (db == null || !db.hasContent(dragFormat)) {
+            return -1;
+        }
+        return parseDraggedLayerIndex(db.getContent(dragFormat));
+    }
+
+    private static boolean isDescendantOf(Object target, Node ancestor) {
+        if (!(target instanceof Node node)) {
+            return false;
+        }
+        for (Node current = node; current != null; current = current.getParent()) {
+            if (current == ancestor) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static FileChooser openImageChooser() {
@@ -740,29 +1030,265 @@ public class MainController {
         return base.isEmpty() ? "image" : base;
     }
 
-    private final class LayerCell extends ListCell<Layer> {
+    final class LayerCell extends ListCell<Layer> {
         private final CheckBox visible = new CheckBox();
+        private final Label nameLabel = new Label();
+        private final TextField nameField = new TextField();
+        private final HBox row = new HBox(6, visible, nameLabel);
+        private final MenuItem duplicateItem = new MenuItem("Дублювати шар");
+        private final MenuItem renameItem = new MenuItem("Перейменувати");
+        private final MenuItem deleteItem = new MenuItem("Видалити");
+        private final ContextMenu contextMenu = new ContextMenu(duplicateItem, renameItem, deleteItem);
+        private boolean renaming;
 
         LayerCell() {
             visible.setOnAction(e -> {
                 Layer layer = getItem();
-                if (layer != null) {
+                if (layer != null && !refreshing) {
                     safely(() -> editor.execute(new ChangeLayerCommand(editor.getProject(), layer,
                             layer.getName(), visible.isSelected(), layer.getOpacity())));
                 }
             });
+
+            row.setAlignment(Pos.CENTER_LEFT);
+            nameLabel.getStyleClass().add("layer-name-label");
+            nameLabel.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(nameLabel, Priority.ALWAYS);
+
+            nameField.getStyleClass().add("layer-rename-field");
+            nameField.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(nameField, Priority.ALWAYS);
+            nameField.setOnAction(e -> {
+                commitRename();
+                e.consume();
+            });
+            nameField.setOnKeyPressed(e -> {
+                if (e.getCode() == KeyCode.ESCAPE) {
+                    cancelRename();
+                    e.consume();
+                }
+            });
+            nameField.focusedProperty().addListener((obs, wasFocused, nowFocused) -> {
+                if (wasFocused && !nowFocused && renaming) {
+                    cancelRename();
+                }
+            });
+
+            setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY
+                        && e.getClickCount() == 2
+                        && !isEmpty()
+                        && getItem() != null
+                        && !renaming
+                        && !isDescendantOf(e.getTarget(), visible)) {
+                    startRename();
+                    e.consume();
+                }
+            });
+
+            duplicateItem.setOnAction(e -> duplicateLayer(getItem()));
+            renameItem.setOnAction(e -> startRename());
+            deleteItem.setOnAction(e -> removeLayer(getItem()));
+            contextMenu.setOnShowing(e -> {
+                if (!isEmpty() && getItem() != null) {
+                    layerList.getSelectionModel().select(getIndex());
+                    deleteItem.setDisable(editor.getProject().getLayers().size() <= 1);
+                }
+            });
+
+            setupDragAndDrop();
+        }
+
+        private void setupDragAndDrop() {
+            setOnDragDetected(e -> {
+                Layer layer = getItem();
+                if (isEmpty() || layer == null || renaming || isDescendantOf(e.getTarget(), visible)) {
+                    return;
+                }
+                Project project = editor.getProject();
+                if (project.getLayers().size() <= 1) {
+                    return;
+                }
+                int fromModelIndex = project.indexOf(layer);
+                if (fromModelIndex < 0) {
+                    return;
+                }
+                draggedLayer = layer;
+                Dragboard db = startDragAndDrop(TransferMode.MOVE);
+                ClipboardContent content = new ClipboardContent();
+                content.put(layerDragFormat(), Integer.toString(fromModelIndex));
+                db.setContent(content);
+                if (getScene() != null) {
+                    db.setDragView(snapshot(null, null), e.getX(), e.getY());
+                }
+                e.consume();
+            });
+
+            setOnDragOver(e -> {
+                Dragboard db = e.getDragboard();
+                if (!db.hasContent(layerDragFormat())) {
+                    return;
+                }
+                int fromModelIndex = resolveDraggedModelIndex(db);
+                int targetModelIndex = resolveDropTargetModelIndex();
+                clearDropHighlight();
+                if (fromModelIndex >= 0 && targetModelIndex >= 0 && targetModelIndex != fromModelIndex) {
+                    e.acceptTransferModes(TransferMode.MOVE);
+                    if (isEmpty()) {
+                        if (getIndex() == editor.getProject().getLayers().size()) {
+                            getStyleClass().add(DROP_ABOVE_CLASS);
+                        }
+                    } else if (fromModelIndex < targetModelIndex) {
+                        getStyleClass().add(DROP_ABOVE_CLASS);
+                    } else {
+                        getStyleClass().add(DROP_BELOW_CLASS);
+                    }
+                }
+                e.consume();
+            });
+
+            setOnDragExited(e -> clearDropHighlight());
+
+            setOnDragDropped(e -> {
+                clearDropHighlight();
+                Dragboard db = e.getDragboard();
+                boolean success = false;
+                if (db.hasContent(layerDragFormat())) {
+                    int fromModelIndex = resolveDraggedModelIndex(db);
+                    int targetModelIndex = resolveDropTargetModelIndex();
+                    draggedLayer = null;
+                    if (fromModelIndex >= 0 && targetModelIndex >= 0 && targetModelIndex != fromModelIndex) {
+                        moveLayer(fromModelIndex, targetModelIndex);
+                        success = true;
+                    }
+                }
+                e.setDropCompleted(success);
+                e.consume();
+            });
+
+            setOnDragDone(e -> {
+                draggedLayer = null;
+                clearDropHighlight();
+                e.consume();
+            });
+        }
+
+        private int resolveDropTargetModelIndex() {
+            Project project = editor.getProject();
+            if (!isEmpty() && getItem() != null) {
+                return project.indexOf(getItem());
+            }
+            return project.getLayers().size() > 1 ? 0 : -1;
+        }
+
+        private void clearDropHighlight() {
+            getStyleClass().removeAll(DROP_ABOVE_CLASS, DROP_BELOW_CLASS);
+        }
+
+        void startRename() {
+            Layer layer = getItem();
+            if (isEmpty() || layer == null || renaming) {
+                return;
+            }
+            if (activeRenameCell != null && activeRenameCell != this) {
+                activeRenameCell.cancelRename();
+            }
+            renaming = true;
+            activeRenameCell = this;
+            nameField.setText(layer.getName());
+            row.getChildren().setAll(visible, nameField);
+            nameField.requestFocus();
+            nameField.selectAll();
+            Platform.runLater(() -> {
+                if (renaming) {
+                    nameField.requestFocus();
+                    nameField.selectAll();
+                }
+            });
+        }
+
+        void commitRename() {
+            if (!renaming) {
+                return;
+            }
+            Layer layer = getItem();
+            String entered = nameField.getText();
+            stopRenameUi();
+            if (layer != null) {
+                renameLayer(layer, entered);
+            }
+        }
+
+        void cancelRename() {
+            if (!renaming) {
+                return;
+            }
+            stopRenameUi();
+        }
+
+        private void stopRenameUi() {
+            renaming = false;
+            if (activeRenameCell == this) {
+                activeRenameCell = null;
+            }
+            Layer layer = getItem();
+            nameLabel.setText(layer == null ? "" : layer.getName());
+            row.getChildren().setAll(visible, nameLabel);
+        }
+
+        boolean isRenaming() {
+            return renaming;
+        }
+
+        Label getNameLabel() {
+            return nameLabel;
+        }
+
+        TextField getNameField() {
+            return nameField;
+        }
+
+        CheckBox getVisibilityCheckBox() {
+            return visible;
+        }
+
+        ContextMenu getLayerContextMenu() {
+            return contextMenu;
+        }
+
+        MenuItem getDuplicateMenuItem() {
+            return duplicateItem;
+        }
+
+        MenuItem getRenameMenuItem() {
+            return renameItem;
+        }
+
+        MenuItem getDeleteMenuItem() {
+            return deleteItem;
         }
 
         @Override
         protected void updateItem(Layer layer, boolean empty) {
             super.updateItem(layer, empty);
+            clearDropHighlight();
+            if (renaming) {
+                stopRenameUi();
+            }
             if (empty || layer == null) {
                 setGraphic(null);
                 setText(null);
+                setContextMenu(null);
             } else {
                 visible.setSelected(layer.isVisible());
-                setGraphic(visible);
-                setText(layer.getName());
+                nameLabel.setText(layer.getName());
+                if (row.getChildren().size() != 2 || row.getChildren().get(1) != nameLabel) {
+                    row.getChildren().setAll(visible, nameLabel);
+                }
+                deleteItem.setDisable(editor.getProject().getLayers().size() <= 1);
+                setGraphic(row);
+                setText(null);
+                setContextMenu(contextMenu);
             }
         }
     }

@@ -32,6 +32,7 @@ public class CanvasView extends StackPane {
     private Consumer<RuntimeException> errorHandler = e -> { throw e; };
     private Runnable onHiddenLayer = () -> { };
     private double zoom = 1.0;
+    private int redrawCount;
 
     public CanvasView(Editor editor) {
         this.editor = editor;
@@ -68,6 +69,15 @@ public class CanvasView extends StackPane {
             }
         }
         gc.setGlobalAlpha(1.0);
+        redrawCount++;
+    }
+
+    int getRedrawCount() {
+        return redrawCount;
+    }
+
+    Canvas getImageCanvas() {
+        return imageCanvas;
     }
 
     public double getZoom() {

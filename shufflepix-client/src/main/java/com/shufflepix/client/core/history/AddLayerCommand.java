@@ -22,8 +22,16 @@ public class AddLayerCommand implements Command {
     }
 
     public static AddLayerCommand duplicateActive(Project project) {
-        Layer copy = project.getActiveLayer().copy();
-        return new AddLayerCommand(project, copy, project.getActiveIndex() + 1, "Дублювати шар");
+        return duplicateLayer(project, project.getActiveIndex());
+    }
+
+    public static AddLayerCommand duplicateLayer(Project project, int index) {
+        Layer copy = project.getLayers().get(index).copy();
+        return new AddLayerCommand(project, copy, index + 1, "Дублювати шар");
+    }
+
+    public Layer getLayer() {
+        return layer;
     }
 
     @Override
