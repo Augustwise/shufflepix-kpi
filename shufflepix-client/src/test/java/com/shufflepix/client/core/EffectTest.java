@@ -184,10 +184,10 @@ class EffectTest {
 
         int originalArgb = layer.getContent().getImage().getPixelReader().getArgb(8, 8);
 
-        editor.execute(new ApplyEffectCommand(project, layer, editor.getEffects(), GrayscaleEffect.CODE, Map.of()));
+        editor.execute(new ApplyEffectCommand(project, layer, GrayscaleEffect.CODE, Map.of()));
         int afterGray = layer.getRendered().getImage().getPixelReader().getArgb(8, 8);
 
-        editor.execute(new ApplyEffectCommand(project, layer, editor.getEffects(), NegativeEffect.CODE, Map.of()));
+        editor.execute(new ApplyEffectCommand(project, layer, NegativeEffect.CODE, Map.of()));
         int afterGrayAndNeg = layer.getRendered().getImage().getPixelReader().getArgb(8, 8);
 
         // Source pixels must stay untouched (Decorator pattern).

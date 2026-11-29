@@ -1,6 +1,5 @@
 package com.shufflepix.client.io;
 
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.effect.NegativeEffect;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Layer;
@@ -304,7 +303,7 @@ class ImageFileServiceTest {
                 baseWriter.setArgb(x, y, RED.toArgb());
             }
         }
-        base.applyEffect(EffectRegistry.withDefaults(), NegativeEffect.CODE, Map.of());
+        base.applyEffect(NegativeEffect.CODE, Map.of());
         project.addLayer(0, base);
 
         Layer hidden = new Layer("Hidden", RasterImage.filled(20, 20, GREEN));

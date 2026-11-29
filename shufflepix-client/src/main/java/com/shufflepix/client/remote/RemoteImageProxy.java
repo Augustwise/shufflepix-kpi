@@ -13,27 +13,27 @@ public class RemoteImageProxy implements LayerImage {
     private final UUID layerId;
     private final int width;
     private final int height;
-    private final LayerService layerService;
+    private final ServerApiClient api;
     private final ImageFileService images;
     private Image loaded;
 
-    public RemoteImageProxy(UUID layerId, int width, int height, LayerService layerService) {
-        this(layerId, width, height, layerService, new ImageFileService());
+    public RemoteImageProxy(UUID layerId, int width, int height, ServerApiClient api) {
+        this(layerId, width, height, api, new ImageFileService());
     }
 
     public RemoteImageProxy(UUID layerId, int width, int height,
-                            LayerService layerService, ImageFileService images) {
+                            ServerApiClient api, ImageFileService images) {
         this.layerId = Objects.requireNonNull(layerId, "layerId");
         this.width = width;
         this.height = height;
-        this.layerService = Objects.requireNonNull(layerService, "layerService");
+        this.api = Objects.requireNonNull(api, "api");
         this.images = Objects.requireNonNull(images, "images");
     }
 
     @Override
     public Image getImage() {
         if (loaded == null) {
-            byte[] png = layerService.getLayerContent(layerId);
+            byte[] png = api.getLayerContent(layerId);
             Image decoded;
             try {
                 decoded = images.decodePng(png);

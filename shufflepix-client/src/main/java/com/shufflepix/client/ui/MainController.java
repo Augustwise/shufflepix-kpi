@@ -15,10 +15,8 @@ import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.render.LayerCompositor;
 import com.shufflepix.client.core.shape.TextLabel;
 import com.shufflepix.client.core.style.Color;
-import com.shufflepix.client.core.tool.EllipseTool;
-import com.shufflepix.client.core.tool.LineTool;
 import com.shufflepix.client.core.tool.PencilTool;
-import com.shufflepix.client.core.tool.RectangleTool;
+import com.shufflepix.client.core.tool.ShapeTool;
 import com.shufflepix.client.core.tool.TextTool;
 import com.shufflepix.client.core.tool.Tool;
 import com.shufflepix.client.io.ImageFile;
@@ -96,9 +94,9 @@ public class MainController {
     private final LayerCompositor compositor = new LayerCompositor();
     private final Map<String, Tool> tools = Map.of(
             "pencil", PencilTool.pencil(),
-            "line", new LineTool(),
-            "rectangle", new RectangleTool(),
-            "ellipse", new EllipseTool(),
+            "line", ShapeTool.line(),
+            "rectangle", ShapeTool.rectangle(),
+            "ellipse", ShapeTool.ellipse(),
             "eraser", PencilTool.eraser(),
             "text", new TextTool());
     private final List<LayerCell> renderedLayerCells = new ArrayList<>();
@@ -318,8 +316,7 @@ public class MainController {
 
     private void applyEffect(String code, Map<String, Object> parameters) {
         Project project = editor.getProject();
-        safely(() -> editor.execute(new ApplyEffectCommand(project, project.getActiveLayer(),
-                editor.getEffects(), code, parameters)));
+        safely(() -> editor.execute(new ApplyEffectCommand(project, project.getActiveLayer(), code, parameters)));
     }
 
     @FXML

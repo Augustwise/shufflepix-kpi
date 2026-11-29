@@ -1,6 +1,5 @@
 package com.shufflepix.client.remote;
 
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.style.Color;
@@ -23,19 +22,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 public class ProjectStorage {
-    private final ProjectService projects;
-    private final LayerService layers;
-    private final ThumbnailService thumbnails;
+    private final ServerApiClient api;
     private final ImageFileService images;
-    private final EffectRegistry effects;
 
-    public ProjectStorage(ProjectService projects, LayerService layers, ThumbnailService thumbnails,
-                          ImageFileService images, EffectRegistry effects) {
-        this.projects = Objects.requireNonNull(projects, "projects");
-        this.layers = Objects.requireNonNull(layers, "layers");
-        this.thumbnails = Objects.requireNonNull(thumbnails, "thumbnails");
+    public ProjectStorage(ServerApiClient api, ImageFileService images) {
+        this.api = Objects.requireNonNull(api, "api");
         this.images = Objects.requireNonNull(images, "images");
-        this.effects = Objects.requireNonNull(effects, "effects");
     }
 
     public ProjectDto save(Project project) {
@@ -80,13 +72,13 @@ public class ProjectStorage {
                 layerRequests);
 
         ProjectDto saved = isNewProject
-                ? projects.createProject(request, pngParts)
-                : projects.saveProject(project.getServerId(), request, pngParts);
+                ? api.createProject(request, pngParts)
+                : api.saveProject(project.getServerId(), request, pngParts);
         if (saved == null || saved.id() == null) {
             throw new RemoteException(0, "BAD_RESPONSE", "Сервер повернув некоректні дані збереженого проєкту");
         }
 
-        List<LayerDto> savedLayers = layers.getLayers(saved.id());
+        List<LayerDto> savedLayers = api.getLayers(saved.id());
         Map<Integer, UUID> idByPosition = new HashMap<>();
         if (savedLayers != null) {
             for (LayerDto dto : savedLayers) {
@@ -110,7 +102,7 @@ public class ProjectStorage {
 
     public Project open(UUID projectId) {
         Objects.requireNonNull(projectId, "Ідентифікатор проєкту не може бути null");
-        ProjectDto dto = projects.getProject(projectId);
+        ProjectDto dto = api.getProject(projectId);
         if (dto == null) {
             throw new RemoteException(0, "BAD_RESPONSE", "Сервер повернув порожні дані проєкту");
         }
@@ -127,7 +119,7 @@ public class ProjectStorage {
                     "Некоректний колір фону проєкту: " + dto.backgroundColor());
         }
 
-        List<LayerDto> layerDtos = layers.getLayers(projectId);
+        List<LayerDto> layerDtos = api.getLayers(projectId);
         if (layerDtos == null || layerDtos.isEmpty()) {
             throw new RemoteException(0, "BAD_RESPONSE", "Проєкт на сервері не містить жодного шару");
         }
@@ -144,13 +136,13 @@ public class ProjectStorage {
                     throw new RemoteException(0, "BAD_RESPONSE", "Шар на сервері не має ідентифікатора");
                 }
                 RemoteImageProxy imageProxy = new RemoteImageProxy(
-                        layerDto.id(), dto.width(), dto.height(), layers, images);
+                        layerDto.id(), dto.width(), dto.height(), api, images);
                 Layer layer = new Layer(layerDto.name(), imageProxy);
                 layer.setVisible(layerDto.visible());
                 layer.setOpacity(layerDto.opacity());
                 if (layerDto.effects() != null) {
                     for (EffectDto effectDto : layerDto.effects()) {
-                        layer.applyEffect(effects, effectDto.effectCode(), effectDto.parameters());
+                        layer.applyEffect(effectDto.effectCode(), effectDto.parameters());
                     }
                 }
                 layer.markSaved(layerDto.id());
@@ -173,18 +165,18 @@ public class ProjectStorage {
     }
 
     public List<ProjectSummaryDto> catalog() {
-        return projects.listProjects();
+        return api.listProjects();
     }
 
     public byte[] thumbnail(UUID projectId) {
-        return thumbnails.getThumbnail(projectId);
+        return api.getThumbnail(projectId);
     }
 
     public ProjectDto rename(UUID projectId, String newName) {
-        return projects.renameProject(projectId, newName);
+        return api.renameProject(projectId, newName);
     }
 
     public void delete(UUID projectId) {
-        projects.deleteProject(projectId);
+        api.deleteProject(projectId);
     }
 }

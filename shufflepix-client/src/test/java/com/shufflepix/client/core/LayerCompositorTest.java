@@ -2,7 +2,6 @@ package com.shufflepix.client.core;
 
 import com.shufflepix.client.DemoProjectFactory;
 import com.shufflepix.client.core.effect.BlurEffect;
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.effect.GrayscaleEffect;
 import com.shufflepix.client.core.effect.NegativeEffect;
 import com.shufflepix.client.core.image.LayerImage;
@@ -141,13 +140,12 @@ class LayerCompositorTest {
 
     @Test
     void appliesLayerEffectChainInOrderWithoutMutatingSource() {
-        EffectRegistry registry = EffectRegistry.withDefaults();
         Color original = new Color(34, 139, 34, 255);
         Project project = Project.blank(12, 12, original);
         Layer layer = project.getActiveLayer();
 
-        layer.applyEffect(registry, GrayscaleEffect.CODE, Map.of());
-        layer.applyEffect(registry, NegativeEffect.CODE, Map.of());
+        layer.applyEffect(GrayscaleEffect.CODE, Map.of());
+        layer.applyEffect(NegativeEffect.CODE, Map.of());
 
         WritableImage composed = compositor.compose(project, Color.TRANSPARENT);
         int expected = layer.getRendered().getImage().getPixelReader().getArgb(6, 6);
@@ -207,7 +205,7 @@ class LayerCompositorTest {
         overlay.setOpacity(0.5);
         project.addLayer(1, overlay);
         Layer blurred = Layer.transparent("Top", width, height);
-        blurred.applyEffect(EffectRegistry.withDefaults(), BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 3));
+        blurred.applyEffect(BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 3));
         project.addLayer(2, blurred);
 
         long start = System.nanoTime();

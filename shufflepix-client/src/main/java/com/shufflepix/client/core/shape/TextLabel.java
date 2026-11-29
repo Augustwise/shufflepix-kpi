@@ -18,9 +18,4 @@ public class TextLabel extends Primitive {
     public void draw() {
         renderer.drawText(x, y, text, style);
     }
-
-    @Override
-    public TextLabel copy() {
-        return new TextLabel(renderer, style, x, y, text);
-    }
 }

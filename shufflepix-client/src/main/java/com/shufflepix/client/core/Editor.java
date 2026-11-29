@@ -1,6 +1,5 @@
 package com.shufflepix.client.core;
 
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.history.Command;
 import com.shufflepix.client.core.history.CommandHistory;
 import com.shufflepix.client.core.history.DrawCommand;
@@ -9,7 +8,6 @@ import com.shufflepix.client.core.shape.CanvasPreviewRenderer;
 import com.shufflepix.client.core.shape.Primitive;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.style.Style;
-import com.shufflepix.client.core.style.StyleFactory;
 import com.shufflepix.client.core.tool.PencilTool;
 import com.shufflepix.client.core.tool.Tool;
 import com.shufflepix.client.core.tool.ToolContext;
@@ -22,8 +20,6 @@ public class Editor implements ToolContext {
     public static final String DEFAULT_FONT = "System";
 
     private final CommandHistory history = new CommandHistory();
-    private final StyleFactory styles = new StyleFactory();
-    private final EffectRegistry effects = EffectRegistry.withDefaults();
     private final List<Runnable> changeListeners = new ArrayList<>();
 
     private Project project = Project.blank(800, 600, Color.WHITE);
@@ -70,12 +66,12 @@ public class Editor implements ToolContext {
 
     @Override
     public Style getCurrentStyle() {
-        return styles.get(strokeColor, fillEnabled ? fillColor : null, lineWidth, fontFamily, fontSize);
+        return new Style(strokeColor, fillEnabled ? fillColor : null, lineWidth, fontFamily, fontSize);
     }
 
     @Override
     public Style getEraserStyle() {
-        return styles.get(Color.BLACK, null, lineWidth, fontFamily, fontSize);
+        return new Style(Color.BLACK, null, lineWidth, fontFamily, fontSize);
     }
 
     @Override
@@ -112,10 +108,6 @@ public class Editor implements ToolContext {
 
     public CommandHistory getHistory() {
         return history;
-    }
-
-    public EffectRegistry getEffects() {
-        return effects;
     }
 
     public Tool getTool() {

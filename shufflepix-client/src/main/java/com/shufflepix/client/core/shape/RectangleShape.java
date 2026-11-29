@@ -26,9 +26,4 @@ public class RectangleShape extends Primitive {
     public void draw() {
         renderer.drawRectangle(x, y, width, height, style);
     }
-
-    @Override
-    public RectangleShape copy() {
-        return new RectangleShape(renderer, style, x, y, width, height);
-    }
 }

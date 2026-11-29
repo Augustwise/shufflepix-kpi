@@ -47,7 +47,7 @@ public class LayerPixelRenderer implements ShapeRenderer {
         render(g -> {
             Rectangle2D.Double rect = new Rectangle2D.Double(rx, ry, rw, rh);
             if (style.isFilled() && rw > 0 && rh > 0) {
-                g.setColor(toAwtColor(style.getFillColor()));
+                g.setColor(toAwtColor(style.fillColor()));
                 g.fill(rect);
             }
             applyStroke(g, style, BasicStroke.JOIN_MITER);
@@ -67,7 +67,7 @@ public class LayerPixelRenderer implements ShapeRenderer {
         render(g -> {
             Ellipse2D.Double ellipse = new Ellipse2D.Double(ex, ey, ew, eh);
             if (style.isFilled()) {
-                g.setColor(toAwtColor(style.getFillColor()));
+                g.setColor(toAwtColor(style.fillColor()));
                 g.fill(ellipse);
             }
             applyStroke(g, style, BasicStroke.JOIN_ROUND);
@@ -93,10 +93,10 @@ public class LayerPixelRenderer implements ShapeRenderer {
             return;
         }
         render(g -> {
-            Font font = new Font(resolveFontFamily(style.getFontFamily()), Font.PLAIN, 1)
-                    .deriveFont((float) style.getFontSize());
+            Font font = new Font(resolveFontFamily(style.fontFamily()), Font.PLAIN, 1)
+                    .deriveFont((float) style.fontSize());
             g.setFont(font);
-            g.setColor(toAwtColor(style.getStrokeColor()));
+            g.setColor(toAwtColor(style.strokeColor()));
             FontMetrics metrics = g.getFontMetrics(font);
             float lineY = (float) y;
             for (String line : text.split("\\R", -1)) {
@@ -153,8 +153,8 @@ public class LayerPixelRenderer implements ShapeRenderer {
     }
 
     private static void applyStroke(Graphics2D g, Style style, int join) {
-        g.setColor(toAwtColor(style.getStrokeColor()));
-        float width = (float) Math.max(0.0, style.getLineWidth());
+        g.setColor(toAwtColor(style.strokeColor()));
+        float width = (float) Math.max(0.0, style.lineWidth());
         g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, join));
     }
 

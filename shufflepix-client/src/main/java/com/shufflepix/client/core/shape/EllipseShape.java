@@ -26,9 +26,4 @@ public class EllipseShape extends Primitive {
     public void draw() {
         renderer.drawEllipse(x, y, width, height, style);
     }
-
-    @Override
-    public EllipseShape copy() {
-        return new EllipseShape(renderer, style, x, y, width, height);
-    }
 }

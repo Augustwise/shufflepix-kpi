@@ -30,18 +30,9 @@ public class FreehandStroke extends Primitive {
         double[] px = Arrays.copyOf(xs, size);
         double[] py = Arrays.copyOf(ys, size);
         if (eraser) {
-            renderer.erasePolyline(px, py, style.getLineWidth());
+            renderer.erasePolyline(px, py, style.lineWidth());
         } else {
             renderer.drawPolyline(px, py, style);
         }
-    }
-
-    @Override
-    public FreehandStroke copy() {
-        FreehandStroke copy = new FreehandStroke(renderer, style, eraser);
-        copy.xs = Arrays.copyOf(xs, xs.length);
-        copy.ys = Arrays.copyOf(ys, ys.length);
-        copy.size = size;
-        return copy;
     }
 }

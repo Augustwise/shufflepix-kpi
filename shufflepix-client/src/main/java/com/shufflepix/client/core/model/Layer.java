@@ -1,7 +1,6 @@
 package com.shufflepix.client.core.model;
 
 import com.shufflepix.client.core.effect.Effect;
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.image.LayerImage;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.style.Color;
@@ -12,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public class Layer implements Prototype<Layer> {
+public class Layer {
     private UUID serverId;
     private String name;
     private boolean visible = true;
@@ -34,8 +33,8 @@ public class Layer implements Prototype<Layer> {
         return effects.isEmpty() ? content : effects.get(effects.size() - 1);
     }
 
-    public Effect applyEffect(EffectRegistry registry, String code, Map<String, Object> parameters) {
-        Effect effect = registry.create(code, getRendered(), parameters);
+    public Effect applyEffect(String code, Map<String, Object> parameters) {
+        Effect effect = Effect.create(code, getRendered(), parameters);
         effects.add(effect);
         return effect;
     }
@@ -60,7 +59,6 @@ public class Layer implements Prototype<Layer> {
         }
     }
 
-    @Override
     public Layer copy() {
         Layer copy = new Layer(name + " (копія)", content.copy());
         copy.visible = visible;

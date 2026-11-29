@@ -7,7 +7,6 @@ import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.shape.LayerPixelRenderer;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.style.Style;
-import com.shufflepix.client.core.style.StyleFactory;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 
@@ -23,21 +22,20 @@ public final class DemoProjectFactory {
     }
 
     public static Project create() {
-        StyleFactory styles = new StyleFactory();
         Project project = new Project(WIDTH, HEIGHT, Color.WHITE);
         project.setName("Тестовий проєкт");
 
-        project.addLayer(0, createLandscapeLayer(styles));
-        project.addLayer(1, createShapesLayer(styles));
-        project.addLayer(2, createTextLayer(styles));
-        project.addLayer(3, createHiddenLayer(styles));
+        project.addLayer(0, createLandscapeLayer());
+        project.addLayer(1, createShapesLayer());
+        project.addLayer(2, createTextLayer());
+        project.addLayer(3, createHiddenLayer());
 
         project.setActiveIndex(0);
         project.markClean();
         return project;
     }
 
-    private static Layer createLandscapeLayer(StyleFactory styles) {
+    private static Layer createLandscapeLayer() {
         WritableImage image = new WritableImage(WIDTH, HEIGHT);
         int[] pixels = new int[WIDTH * HEIGHT];
 
@@ -68,41 +66,41 @@ public final class DemoProjectFactory {
 
         // Сонце
         r.drawEllipse(640, 45, 92, 92,
-                styles.get(new Color(255, 225, 90, 120), new Color(255, 230, 110, 90), 2, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(255, 225, 90, 120), new Color(255, 230, 110, 90), 2, Editor.DEFAULT_FONT, 16));
         r.drawEllipse(654, 59, 64, 64,
-                styles.get(new Color(255, 205, 40, 255), new Color(255, 224, 70, 255), 2, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(255, 205, 40, 255), new Color(255, 224, 70, 255), 2, Editor.DEFAULT_FONT, 16));
 
         // Хмари
-        Style cloud = styles.get(new Color(255, 255, 255, 230), new Color(255, 255, 255, 230), 1, Editor.DEFAULT_FONT, 16);
+        Style cloud = new Style(new Color(255, 255, 255, 230), new Color(255, 255, 255, 230), 1, Editor.DEFAULT_FONT, 16);
         drawCloud(r, cloud, 110, 75, 1.0);
         drawCloud(r, cloud, 370, 55, 0.85);
         drawCloud(r, cloud, 520, 120, 0.7);
 
         // Зелені пагорби (наочні для інфрачервоного ефекту)
         r.drawEllipse(-80, 265, 420, 170,
-                styles.get(new Color(40, 140, 45, 255), new Color(46, 155, 52, 255), 1, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(40, 140, 45, 255), new Color(46, 155, 52, 255), 1, Editor.DEFAULT_FONT, 16));
         r.drawEllipse(260, 255, 460, 185,
-                styles.get(new Color(34, 132, 42, 255), new Color(40, 146, 48, 255), 1, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(34, 132, 42, 255), new Color(40, 146, 48, 255), 1, Editor.DEFAULT_FONT, 16));
         r.drawEllipse(540, 275, 360, 160,
-                styles.get(new Color(48, 160, 54, 255), new Color(56, 172, 60, 255), 1, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(48, 160, 54, 255), new Color(56, 172, 60, 255), 1, Editor.DEFAULT_FONT, 16));
 
         // Будиночок на лівому пагорбі
         r.drawRectangle(115, 295, 95, 70,
-                styles.get(new Color(120, 90, 60, 255), new Color(242, 226, 198, 255), 2, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(120, 90, 60, 255), new Color(242, 226, 198, 255), 2, Editor.DEFAULT_FONT, 16));
         r.drawRectangle(105, 270, 115, 28,
-                styles.get(new Color(145, 28, 24, 255), new Color(205, 48, 42, 255), 2, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(145, 28, 24, 255), new Color(205, 48, 42, 255), 2, Editor.DEFAULT_FONT, 16));
         r.drawRectangle(146, 315, 32, 28,
-                styles.get(new Color(110, 75, 45, 255), new Color(255, 218, 95, 255), 2, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(110, 75, 45, 255), new Color(255, 218, 95, 255), 2, Editor.DEFAULT_FONT, 16));
 
         // Дерева вздовж берега
-        drawTree(r, styles, 295, 330, 1.0);
-        drawTree(r, styles, 365, 345, 0.85);
-        drawTree(r, styles, 565, 325, 1.15);
-        drawTree(r, styles, 650, 340, 0.95);
-        drawTree(r, styles, 725, 355, 0.8);
+        drawTree(r, 295, 330, 1.0);
+        drawTree(r, 365, 345, 0.85);
+        drawTree(r, 565, 325, 1.15);
+        drawTree(r, 650, 340, 0.95);
+        drawTree(r, 725, 355, 0.8);
 
         // Відблиски на воді
-        Style ripple = styles.get(new Color(175, 220, 255, 150), null, 3, Editor.DEFAULT_FONT, 16);
+        Style ripple = new Style(new Color(175, 220, 255, 150), null, 3, Editor.DEFAULT_FONT, 16);
         r.drawLine(90, 480, 210, 480, ripple);
         r.drawLine(280, 510, 430, 510, ripple);
         r.drawLine(580, 475, 710, 475, ripple);
@@ -112,48 +110,48 @@ public final class DemoProjectFactory {
         return new Layer("Пейзаж", raster);
     }
 
-    private static Layer createShapesLayer(StyleFactory styles) {
+    private static Layer createShapesLayer() {
         RasterImage raster = RasterImage.filled(WIDTH, HEIGHT, Color.TRANSPARENT);
         LayerPixelRenderer r = new LayerPixelRenderer(raster);
 
         r.drawRectangle(45, 405, 130, 90,
-                styles.get(new Color(150, 20, 20, 255), new Color(235, 64, 52, 220), 4, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(150, 20, 20, 255), new Color(235, 64, 52, 220), 4, Editor.DEFAULT_FONT, 16));
         r.drawEllipse(215, 395, 125, 95,
-                styles.get(new Color(20, 95, 115, 255), new Color(46, 196, 182, 215), 4, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(20, 95, 115, 255), new Color(46, 196, 182, 215), 4, Editor.DEFAULT_FONT, 16));
         r.drawLine(375, 485, 510, 400,
-                styles.get(new Color(255, 145, 0, 255), null, 6, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(255, 145, 0, 255), null, 6, Editor.DEFAULT_FONT, 16));
         r.drawPolyline(
                 new double[]{380, 415, 445, 475, 510},
                 new double[]{425, 400, 445, 415, 465},
-                styles.get(new Color(155, 55, 210, 255), null, 5, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(155, 55, 210, 255), null, 5, Editor.DEFAULT_FONT, 16));
 
         Layer layer = new Layer("Фігури", raster);
         layer.setOpacity(0.85);
         return layer;
     }
 
-    private static Layer createTextLayer(StyleFactory styles) {
+    private static Layer createTextLayer() {
         RasterImage raster = RasterImage.filled(WIDTH, HEIGHT, Color.TRANSPARENT);
         LayerPixelRenderer r = new LayerPixelRenderer(raster);
 
         r.drawText(34, 52, "ShufflePix Demo",
-                styles.get(new Color(0, 0, 0, 110), null, 1, Editor.DEFAULT_FONT, 34));
+                new Style(new Color(0, 0, 0, 110), null, 1, Editor.DEFAULT_FONT, 34));
         r.drawText(32, 50, "ShufflePix Demo",
-                styles.get(new Color(255, 255, 255, 255), null, 1, Editor.DEFAULT_FONT, 34));
+                new Style(new Color(255, 255, 255, 255), null, 1, Editor.DEFAULT_FONT, 34));
         r.drawText(32, 76, "Тестова сцена: шари, фігури, ефекти",
-                styles.get(new Color(245, 248, 255, 235), null, 1, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(245, 248, 255, 235), null, 1, Editor.DEFAULT_FONT, 16));
 
         return new Layer("Підпис", raster);
     }
 
-    private static Layer createHiddenLayer(StyleFactory styles) {
+    private static Layer createHiddenLayer() {
         RasterImage raster = RasterImage.filled(WIDTH, HEIGHT, Color.TRANSPARENT);
         LayerPixelRenderer r = new LayerPixelRenderer(raster);
 
         r.drawRectangle(540, 470, 220, 95,
-                styles.get(new Color(180, 30, 120, 255), new Color(255, 110, 190, 210), 4, Editor.DEFAULT_FONT, 16));
+                new Style(new Color(180, 30, 120, 255), new Color(255, 110, 190, 210), 4, Editor.DEFAULT_FONT, 16));
         r.drawText(562, 525, "Прихований шар",
-                styles.get(Color.WHITE, null, 1, Editor.DEFAULT_FONT, 22));
+                new Style(Color.WHITE, null, 1, Editor.DEFAULT_FONT, 22));
 
         Layer layer = new Layer("Прихований шар", raster);
         layer.setVisible(false);
@@ -167,10 +165,10 @@ public final class DemoProjectFactory {
         r.drawEllipse(x + 56 * scale, y + 10 * scale, 52 * scale, 32 * scale, style);
     }
 
-    private static void drawTree(LayerPixelRenderer r, StyleFactory styles, double x, double y, double scale) {
-        Style trunk = styles.get(new Color(85, 48, 24, 255), new Color(115, 68, 35, 255), 2, Editor.DEFAULT_FONT, 16);
-        Style darkLeaf = styles.get(new Color(22, 105, 32, 255), new Color(28, 128, 38, 255), 1, Editor.DEFAULT_FONT, 16);
-        Style brightLeaf = styles.get(new Color(45, 155, 50, 255), new Color(62, 180, 62, 255), 1, Editor.DEFAULT_FONT, 16);
+    private static void drawTree(LayerPixelRenderer r, double x, double y, double scale) {
+        Style trunk = new Style(new Color(85, 48, 24, 255), new Color(115, 68, 35, 255), 2, Editor.DEFAULT_FONT, 16);
+        Style darkLeaf = new Style(new Color(22, 105, 32, 255), new Color(28, 128, 38, 255), 1, Editor.DEFAULT_FONT, 16);
+        Style brightLeaf = new Style(new Color(45, 155, 50, 255), new Color(62, 180, 62, 255), 1, Editor.DEFAULT_FONT, 16);
 
         r.drawRectangle(x - 7 * scale, y + 25 * scale, 14 * scale, 48 * scale, trunk);
         r.drawEllipse(x - 38 * scale, y - 10 * scale, 76 * scale, 58 * scale, darkLeaf);

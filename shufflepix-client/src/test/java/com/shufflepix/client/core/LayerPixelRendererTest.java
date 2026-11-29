@@ -10,8 +10,8 @@ import com.shufflepix.client.core.shape.RectangleShape;
 import com.shufflepix.client.core.shape.TextLabel;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.style.Style;
-import com.shufflepix.client.core.style.StyleFactory;
-import com.shufflepix.client.core.tool.RectangleTool;
+import com.shufflepix.client.core.tool.ShapeTool;
+import com.shufflepix.client.core.tool.Tool;
 import javafx.scene.image.PixelReader;
 import org.junit.jupiter.api.Test;
 
@@ -25,12 +25,10 @@ class LayerPixelRendererTest {
     private static final Color GREEN = new Color(0, 200, 0, 255);
     private static final Color BLUE = new Color(0, 0, 255, 255);
 
-    private final StyleFactory styles = new StyleFactory();
-
     @Test
     void drawsLineOnTransparentLayer() {
         RasterImage image = RasterImage.filled(100, 100, Color.TRANSPARENT);
-        Style style = styles.get(RED, null, 4, Editor.DEFAULT_FONT, 16);
+        Style style = new Style(RED, null, 4, Editor.DEFAULT_FONT, 16);
 
         new LayerPixelRenderer(image).drawLine(10, 50, 90, 50, style);
 
@@ -42,7 +40,7 @@ class LayerPixelRendererTest {
     @Test
     void drawsFilledAndUnfilledRectangles() {
         RasterImage unfilled = RasterImage.filled(100, 100, Color.TRANSPARENT);
-        Style strokeOnly = styles.get(RED, null, 4, Editor.DEFAULT_FONT, 16);
+        Style strokeOnly = new Style(RED, null, 4, Editor.DEFAULT_FONT, 16);
         new LayerPixelRenderer(unfilled).drawRectangle(20, 20, 60, 60, strokeOnly);
 
         PixelReader unfilledReader = unfilled.getImage().getPixelReader();
@@ -50,7 +48,7 @@ class LayerPixelRendererTest {
         assertEquals(Color.TRANSPARENT.toArgb(), unfilledReader.getArgb(50, 50));
 
         RasterImage filled = RasterImage.filled(100, 100, Color.TRANSPARENT);
-        Style withFill = styles.get(RED, BLUE, 4, Editor.DEFAULT_FONT, 16);
+        Style withFill = new Style(RED, BLUE, 4, Editor.DEFAULT_FONT, 16);
         RectangleShape.between(new LayerPixelRenderer(filled), withFill, 80, 80, 20, 20).draw();
 
         PixelReader filledReader = filled.getImage().getPixelReader();
@@ -61,7 +59,7 @@ class LayerPixelRendererTest {
     @Test
     void drawsFilledEllipse() {
         RasterImage image = RasterImage.filled(100, 100, Color.TRANSPARENT);
-        Style style = styles.get(RED, GREEN, 4, Editor.DEFAULT_FONT, 16);
+        Style style = new Style(RED, GREEN, 4, Editor.DEFAULT_FONT, 16);
 
         EllipseShape.between(new LayerPixelRenderer(image), style, 10, 20, 90, 80).draw();
 
@@ -73,7 +71,7 @@ class LayerPixelRendererTest {
     @Test
     void drawsPolylineAndSinglePointClick() {
         RasterImage image = RasterImage.filled(100, 100, Color.TRANSPARENT);
-        Style style = styles.get(BLUE, null, 6, Editor.DEFAULT_FONT, 16);
+        Style style = new Style(BLUE, null, 6, Editor.DEFAULT_FONT, 16);
         LayerPixelRenderer renderer = new LayerPixelRenderer(image);
 
         renderer.drawPolyline(new double[]{20, 50, 80}, new double[]{30, 30, 70}, style);
@@ -99,7 +97,7 @@ class LayerPixelRendererTest {
     @Test
     void drawsTextWithSystemFont() {
         RasterImage image = RasterImage.filled(200, 80, Color.WHITE);
-        Style style = styles.get(Color.BLACK, null, 2, Editor.DEFAULT_FONT, 28);
+        Style style = new Style(Color.BLACK, null, 2, Editor.DEFAULT_FONT, 28);
 
         new TextLabel(new LayerPixelRenderer(image), style, 10, 50, "ShufflePix").draw();
 
@@ -160,7 +158,7 @@ class LayerPixelRendererTest {
         });
         editor.setStrokeColor(RED);
 
-        RectangleTool tool = new RectangleTool();
+        Tool tool = ShapeTool.rectangle();
         tool.onPress(editor, 10, 10);
         tool.onDrag(editor, 80, 80);
         tool.onCancel(editor);

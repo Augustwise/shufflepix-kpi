@@ -1,9 +1,8 @@
 package com.shufflepix.client.core.shape;
 
-import com.shufflepix.client.core.model.Prototype;
 import com.shufflepix.client.core.style.Style;
 
-public abstract class Primitive implements Prototype<Primitive> {
+public abstract class Primitive {
     protected ShapeRenderer renderer;
     protected final Style style;
 

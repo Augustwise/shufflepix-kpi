@@ -1,7 +1,6 @@
 package com.shufflepix.client;
 
 import com.shufflepix.client.core.effect.BlurEffect;
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.effect.InfraredEffect;
 import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
@@ -35,9 +34,8 @@ class DemoProjectFactoryTest {
         assertFalse(hidden.isVisible());
 
         // Перевірка, що ефекти коректно працюють на згенерованому шарі.
-        EffectRegistry registry = EffectRegistry.withDefaults();
-        landscape.applyEffect(registry, InfraredEffect.CODE, Map.of());
-        landscape.applyEffect(registry, BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 5));
+        landscape.applyEffect(InfraredEffect.CODE, Map.of());
+        landscape.applyEffect(BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 5));
         assertEquals(DemoProjectFactory.WIDTH, (int) landscape.getRendered().getImage().getWidth());
     }
 }

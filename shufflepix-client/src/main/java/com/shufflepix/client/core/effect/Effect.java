@@ -17,6 +17,27 @@ public abstract class Effect implements LayerImage {
         this.source = source;
     }
 
+    public static Effect create(String code, LayerImage source, Map<String, Object> parameters) {
+        if (code == null) {
+            throw new IllegalArgumentException("Невідомий ефект: null");
+        }
+        Map<String, Object> params = parameters == null ? Map.of() : parameters;
+        return switch (code) {
+            case GrayscaleEffect.CODE -> new GrayscaleEffect(source);
+            case InfraredEffect.CODE -> new InfraredEffect(source);
+            case NegativeEffect.CODE -> new NegativeEffect(source);
+            case SepiaEffect.CODE -> new SepiaEffect(source);
+            case BlurEffect.CODE -> {
+                Object raw = params.getOrDefault(BlurEffect.PARAM_RADIUS, BlurEffect.DEFAULT_RADIUS);
+                if (!(raw instanceof Number num)) {
+                    throw new IllegalArgumentException("Некоректний радіус розмиття: " + raw);
+                }
+                yield new BlurEffect(source, num.intValue());
+            }
+            default -> throw new IllegalArgumentException("Невідомий ефект: " + code);
+        };
+    }
+
     public abstract String getCode();
 
     public abstract String getDisplayName();

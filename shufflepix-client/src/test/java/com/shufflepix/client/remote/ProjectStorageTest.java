@@ -3,7 +3,6 @@ package com.shufflepix.client.remote;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.shufflepix.client.core.effect.BlurEffect;
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.effect.GrayscaleEffect;
 import com.shufflepix.client.core.effect.NegativeEffect;
 import com.shufflepix.client.core.effect.SepiaEffect;
@@ -16,7 +15,6 @@ import com.shufflepix.client.core.shape.CanvasPreviewRenderer;
 import com.shufflepix.client.core.shape.RectangleShape;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.style.Style;
-import com.shufflepix.client.core.style.StyleFactory;
 import com.shufflepix.client.io.ImageFileService;
 import com.shufflepix.common.api.ApiPaths;
 import com.shufflepix.common.dto.EffectDto;
@@ -68,7 +66,6 @@ class ProjectStorageTest {
 
     private final ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
     private final ImageFileService imageFiles = new ImageFileService();
-    private final EffectRegistry effects = EffectRegistry.withDefaults();
 
     private HttpServer server;
     private FakeBackend backend;
@@ -83,12 +80,7 @@ class ProjectStorageTest {
 
         URI baseUrl = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         RestClient rest = new RestClient(baseUrl, Duration.ofSeconds(2), Duration.ofSeconds(5));
-        storage = new ProjectStorage(
-                new ProjectServiceProxy(rest),
-                new LayerServiceProxy(rest),
-                new ThumbnailServiceProxy(rest),
-                imageFiles,
-                effects);
+        storage = new ProjectStorage(new ServerApiClient(rest), imageFiles);
     }
 
     @AfterEach
@@ -104,12 +96,12 @@ class ProjectStorageTest {
         project.setName("Пейзаж");
 
         Layer bottom = new Layer("Фон", RasterImage.filled(16, 12, RED));
-        bottom.applyEffect(effects, NegativeEffect.CODE, Map.of());
+        bottom.applyEffect(NegativeEffect.CODE, Map.of());
         project.addLayer(0, bottom);
 
         Layer top = new Layer("Деталі", RasterImage.filled(16, 12, BLUE));
         top.setOpacity(0.6);
-        top.applyEffect(effects, BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 4));
+        top.applyEffect(BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 4));
         project.addLayer(1, top);
 
         Layer hidden = new Layer("Чернетка", RasterImage.filled(16, 12, GREEN));
@@ -136,11 +128,11 @@ class ProjectStorageTest {
         project.removeLayer(2); // remove "Чернетка"
         bottom.setOpacity(0.9);
         bottom.removeEffect(0);
-        bottom.applyEffect(effects, SepiaEffect.CODE, Map.of());
+        bottom.applyEffect(SepiaEffect.CODE, Map.of());
         assertFalse(bottom.isContentChanged(), "Зміна ефектів і непрозорості не повинна позначати растр зміненим");
 
         // Draw a green rectangle onto top layer -> marks ONLY top layer contentChanged=true
-        Style greenFill = new StyleFactory().get(GREEN, GREEN, 1, "System", 12);
+        Style greenFill = new Style(GREEN, GREEN, 1, "System", 12);
         new DrawCommand(top, new RectangleShape((CanvasPreviewRenderer) null, greenFill, 0, 0, 16, 12)).execute();
         assertTrue(top.isContentChanged());
 
@@ -171,17 +163,17 @@ class ProjectStorageTest {
         source.setName("Віддалений проєкт");
 
         Layer bgLayer = new Layer("Небо", RasterImage.filled(20, 14, RED));
-        bgLayer.applyEffect(effects, NegativeEffect.CODE, Map.of());
+        bgLayer.applyEffect(NegativeEffect.CODE, Map.of());
         source.addLayer(0, bgLayer);
 
         Layer fgLayer = new Layer("Передній план", RasterImage.filled(20, 14, BLUE));
         fgLayer.setOpacity(0.75);
-        fgLayer.applyEffect(effects, GrayscaleEffect.CODE, Map.of());
+        fgLayer.applyEffect(GrayscaleEffect.CODE, Map.of());
         source.addLayer(1, fgLayer);
 
         Layer hiddenLayer = new Layer("Прихований запас", RasterImage.filled(20, 14, GREEN));
         hiddenLayer.setVisible(false);
-        hiddenLayer.applyEffect(effects, BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 3));
+        hiddenLayer.applyEffect(BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, 3));
         source.addLayer(2, hiddenLayer);
 
         ProjectDto saved = storage.save(source);
@@ -276,13 +268,13 @@ class ProjectStorageTest {
         RestClient rest = new RestClient(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
                 Duration.ofSeconds(2), Duration.ofSeconds(5));
-        LayerService layerProxy = new LayerServiceProxy(rest);
+        ServerApiClient api = new ServerApiClient(rest);
 
-        RemoteImageProxy corruptProxy = new RemoteImageProxy(badLayerId, 16, 16, layerProxy, imageFiles);
+        RemoteImageProxy corruptProxy = new RemoteImageProxy(badLayerId, 16, 16, api, imageFiles);
         RemoteException corruptEx = assertThrows(RemoteException.class, corruptProxy::getImage);
         assertEquals("BAD_IMAGE", corruptEx.getCode());
 
-        RemoteImageProxy mismatchProxy = new RemoteImageProxy(wrongSizeLayerId, 16, 16, layerProxy, imageFiles);
+        RemoteImageProxy mismatchProxy = new RemoteImageProxy(wrongSizeLayerId, 16, 16, api, imageFiles);
         RemoteException mismatchEx = assertThrows(RemoteException.class, mismatchProxy::getImage);
         assertEquals("BAD_IMAGE", mismatchEx.getCode());
     }

@@ -3,11 +3,9 @@ package com.shufflepix.client;
 import com.shufflepix.client.config.ClientConfig;
 import com.shufflepix.client.core.Editor;
 import com.shufflepix.client.io.ImageFileService;
-import com.shufflepix.client.remote.LayerServiceProxy;
-import com.shufflepix.client.remote.ProjectServiceProxy;
 import com.shufflepix.client.remote.ProjectStorage;
 import com.shufflepix.client.remote.RestClient;
-import com.shufflepix.client.remote.ThumbnailServiceProxy;
+import com.shufflepix.client.remote.ServerApiClient;
 import com.shufflepix.client.ui.MainController;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -36,11 +34,8 @@ public class ShufflePixApp extends Application {
             editor.setProject(DemoProjectFactory.create());
         }
         ImageFileService files = new ImageFileService();
-
-        RestClient rest = new RestClient(config);
-        LayerServiceProxy layers = new LayerServiceProxy(rest);
-        ProjectStorage storage = new ProjectStorage(new ProjectServiceProxy(rest), layers,
-                new ThumbnailServiceProxy(rest), files, editor.getEffects());
+        ServerApiClient api = new ServerApiClient(new RestClient(config));
+        ProjectStorage storage = new ProjectStorage(api, files);
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("ui/main-view.fxml"));
         loader.setControllerFactory(type -> {

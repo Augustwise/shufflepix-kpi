@@ -25,7 +25,7 @@ public class CanvasPreviewRenderer implements ShapeRenderer {
     @Override
     public void drawRectangle(double x, double y, double width, double height, Style style) {
         if (style.isFilled()) {
-            gc.setFill(style.getFillColor().toFx());
+            gc.setFill(style.fillColor().toFx());
             gc.fillRect(x, y, width, height);
         }
         applyStroke(style);
@@ -35,7 +35,7 @@ public class CanvasPreviewRenderer implements ShapeRenderer {
     @Override
     public void drawEllipse(double x, double y, double width, double height, Style style) {
         if (style.isFilled()) {
-            gc.setFill(style.getFillColor().toFx());
+            gc.setFill(style.fillColor().toFx());
             gc.fillOval(x, y, width, height);
         }
         applyStroke(style);
@@ -50,8 +50,8 @@ public class CanvasPreviewRenderer implements ShapeRenderer {
 
     @Override
     public void drawText(double x, double y, String text, Style style) {
-        gc.setFont(Font.font(style.getFontFamily(), style.getFontSize()));
-        gc.setFill(style.getStrokeColor().toFx());
+        gc.setFont(Font.font(style.fontFamily(), style.fontSize()));
+        gc.setFill(style.strokeColor().toFx());
         gc.fillText(text, x, y);
     }
 
@@ -64,8 +64,8 @@ public class CanvasPreviewRenderer implements ShapeRenderer {
     }
 
     private void applyStroke(Style style) {
-        gc.setStroke(style.getStrokeColor().toFx());
-        gc.setLineWidth(style.getLineWidth());
+        gc.setStroke(style.strokeColor().toFx());
+        gc.setLineWidth(style.lineWidth());
         gc.setLineCap(StrokeLineCap.ROUND);
     }
 }

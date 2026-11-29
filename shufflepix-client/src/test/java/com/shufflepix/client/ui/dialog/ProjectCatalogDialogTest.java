@@ -1,19 +1,16 @@
 package com.shufflepix.client.ui.dialog;
 
 import com.shufflepix.client.core.Editor;
-import com.shufflepix.client.core.effect.EffectRegistry;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.io.ImageFileService;
-import com.shufflepix.client.remote.LayerService;
-import com.shufflepix.client.remote.ProjectService;
 import com.shufflepix.client.remote.ProjectStorage;
 import com.shufflepix.client.remote.RemoteException;
 import com.shufflepix.client.remote.RemoteImageProxy;
+import com.shufflepix.client.remote.ServerApiClient;
 import com.shufflepix.client.remote.ServerUnavailableException;
-import com.shufflepix.client.remote.ThumbnailService;
 import com.shufflepix.client.ui.MainController;
 import com.shufflepix.common.dto.EffectTypeDto;
 import com.shufflepix.common.dto.LayerDto;
@@ -64,7 +61,6 @@ class ProjectCatalogDialogTest {
     private static final Color GREEN = new Color(20, 180, 70, 255);
 
     private final ImageFileService imageFiles = new ImageFileService();
-    private final EffectRegistry effects = EffectRegistry.withDefaults();
 
     @BeforeAll
     static void initJavaFx() {
@@ -471,7 +467,7 @@ class ProjectCatalogDialogTest {
         volatile java.util.function.Consumer<UUID> onThumbnailRequest = id -> { };
 
         ProjectStorage createStorage() {
-            ProjectService projectService = new ProjectService() {
+            ServerApiClient api = new ServerApiClient() {
                 @Override
                 public List<ProjectSummaryDto> listProjects() {
                     if (failNextCatalogCalls.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
@@ -534,9 +530,7 @@ class ProjectCatalogDialogTest {
                     }
                     thumbnails.remove(projectId);
                 }
-            };
 
-            LayerService layerService = new LayerService() {
                 @Override
                 public List<LayerDto> getLayers(UUID projectId) {
                     List<LayerDto> list = layers.get(projectId);
@@ -559,18 +553,19 @@ class ProjectCatalogDialogTest {
                 public List<EffectTypeDto> getEffectTypes() {
                     return List.of();
                 }
-            };
 
-            ThumbnailService thumbnailService = projectId -> {
-                onThumbnailRequest.accept(projectId);
-                byte[] bytes = thumbnails.get(projectId);
-                if (bytes == null) {
-                    throw new RemoteException(404, "NOT_FOUND", "Мініатюру не знайдено");
+                @Override
+                public byte[] getThumbnail(UUID projectId) {
+                    onThumbnailRequest.accept(projectId);
+                    byte[] bytes = thumbnails.get(projectId);
+                    if (bytes == null) {
+                        throw new RemoteException(404, "NOT_FOUND", "Мініатюру не знайдено");
+                    }
+                    return bytes;
                 }
-                return bytes;
             };
 
-            return new ProjectStorage(projectService, layerService, thumbnailService, imageFiles, effects);
+            return new ProjectStorage(api, imageFiles);
         }
 
         private ProjectDto saveInternal(UUID existingId, SaveProjectRequest req, Map<String, byte[]> pngParts) {
