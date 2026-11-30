@@ -2,7 +2,6 @@ package com.shufflepix.client.remote;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.shufflepix.common.api.ApiPaths;
-import com.shufflepix.common.dto.EffectTypeDto;
 import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.ProjectSummaryDto;
@@ -57,10 +56,6 @@ public class ServerApiClient {
 
     public byte[] getLayerContent(UUID layerId) {
         return rest().getBytes(RestClient.path(ApiPaths.LAYER_CONTENT, layerId));
-    }
-
-    public List<EffectTypeDto> getEffectTypes() {
-        return rest().getJson(ApiPaths.EFFECT_TYPES, new TypeReference<>() { });
     }
 
     public byte[] getThumbnail(UUID projectId) {

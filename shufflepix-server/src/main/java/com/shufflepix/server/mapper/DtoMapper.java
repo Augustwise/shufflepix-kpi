@@ -1,11 +1,9 @@
 package com.shufflepix.server.mapper;
 
 import com.shufflepix.common.dto.EffectDto;
-import com.shufflepix.common.dto.EffectTypeDto;
 import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.ProjectSummaryDto;
-import com.shufflepix.server.domain.EffectTypeEntity;
 import com.shufflepix.server.domain.LayerEffectEntity;
 import com.shufflepix.server.domain.LayerEntity;
 import com.shufflepix.server.domain.ProjectEntity;
@@ -30,9 +28,5 @@ public final class DtoMapper {
 
     public static EffectDto toDto(LayerEffectEntity e) {
         return new EffectDto(e.getEffectType().getCode(), e.getParameters());
-    }
-
-    public static EffectTypeDto toDto(EffectTypeEntity t) {
-        return new EffectTypeDto(t.getCode(), t.getName(), t.getDefaultParameters());
     }
 }

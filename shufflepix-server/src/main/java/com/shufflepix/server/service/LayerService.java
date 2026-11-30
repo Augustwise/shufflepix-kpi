@@ -1,7 +1,6 @@
 package com.shufflepix.server.service;
 
 import com.shufflepix.common.dto.EffectDto;
-import com.shufflepix.common.dto.EffectTypeDto;
 import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.common.dto.SaveLayerRequest;
 import com.shufflepix.server.domain.EffectTypeEntity;
@@ -57,13 +56,6 @@ public class LayerService {
         return contents.findById(layerId)
                 .orElseThrow(() -> new NotFoundException("Вміст шару не знайдено"))
                 .getImagePng();
-    }
-
-    @Transactional(readOnly = true)
-    public List<EffectTypeDto> getEffectTypes() {
-        return effectTypes.findAll().stream()
-                .map(DtoMapper::toDto)
-                .toList();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -50,10 +50,6 @@ public abstract class Effect implements LayerImage {
 
     protected abstract Image apply(Image input);
 
-    public LayerImage getSource() {
-        return source;
-    }
-
     @Override
     public Image getImage() {
         Image input = source.getImage();
@@ -92,9 +88,5 @@ public abstract class Effect implements LayerImage {
         }
         result.getPixelWriter().setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
         return result;
-    }
-
-    protected static int clamp(int value) {
-        return value < 0 ? 0 : Math.min(255, value);
     }
 }

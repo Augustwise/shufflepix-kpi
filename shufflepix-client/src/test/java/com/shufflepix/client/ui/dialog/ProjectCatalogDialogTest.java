@@ -12,7 +12,6 @@ import com.shufflepix.client.remote.RemoteImageProxy;
 import com.shufflepix.client.remote.ServerApiClient;
 import com.shufflepix.client.remote.ServerUnavailableException;
 import com.shufflepix.client.ui.MainController;
-import com.shufflepix.common.dto.EffectTypeDto;
 import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.ProjectSummaryDto;
@@ -547,11 +546,6 @@ class ProjectCatalogDialogTest {
                         throw new RemoteException(404, "NOT_FOUND", "Вміст шару не знайдено");
                     }
                     return bytes;
-                }
-
-                @Override
-                public List<EffectTypeDto> getEffectTypes() {
-                    return List.of();
                 }
 
                 @Override

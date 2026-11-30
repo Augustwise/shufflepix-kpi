@@ -1,7 +1,6 @@
 package com.shufflepix.server.api;
 
 import com.shufflepix.common.api.ApiPaths;
-import com.shufflepix.common.dto.EffectTypeDto;
 import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.server.service.LayerService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,10 +26,5 @@ public class LayerController {
     @GetMapping(path = ApiPaths.LAYER_CONTENT, produces = ApiPaths.IMAGE_PNG)
     public byte[] content(@PathVariable UUID layerId) {
         return layerService.getLayerContent(layerId);
-    }
-
-    @GetMapping(ApiPaths.EFFECT_TYPES)
-    public List<EffectTypeDto> effectTypes() {
-        return layerService.getEffectTypes();
     }
 }
