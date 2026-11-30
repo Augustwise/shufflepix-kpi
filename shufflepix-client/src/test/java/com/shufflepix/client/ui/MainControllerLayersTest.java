@@ -1,7 +1,6 @@
 package com.shufflepix.client.ui;
 
 import com.shufflepix.client.core.Editor;
-import com.shufflepix.client.core.image.LayerImage;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
@@ -16,7 +15,6 @@ import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Slider;
-import javafx.scene.image.Image;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -279,30 +277,12 @@ class MainControllerLayersTest {
         onFx(() -> {
             Fixture fixture = createFixture();
             Project project = new Project(16, 16, Color.WHITE);
-            LayerImage oomImage = new LayerImage() {
-                private final WritableImage pixels = RasterImage.filled(16, 16, BLUE).getPixels();
-
+            Layer hugeLayer = new Layer("Величезний шар", RasterImage.filled(16, 16, BLUE)) {
                 @Override
-                public Image getImage() {
-                    return pixels;
-                }
-
-                @Override
-                public int getWidth() {
-                    return 16;
-                }
-
-                @Override
-                public int getHeight() {
-                    return 16;
-                }
-
-                @Override
-                public LayerImage copy() {
+                public Layer copy() {
                     throw new OutOfMemoryError("Simulated OOM during large layer copy");
                 }
             };
-            Layer hugeLayer = new Layer("Величезний шар", oomImage);
             project.addLayer(0, hugeLayer);
             project.markClean();
             fixture.editor.setProject(project);

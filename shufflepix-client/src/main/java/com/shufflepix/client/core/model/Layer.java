@@ -60,7 +60,7 @@ public class Layer {
     }
 
     public Layer copy() {
-        Layer copy = new Layer(name + " (копія)", content.copy());
+        Layer copy = new Layer(name + " (копія)", RasterImage.of(content.getImage()));
         copy.visible = visible;
         copy.opacity = opacity;
         copy.effects.addAll(effects);

@@ -25,7 +25,7 @@ public class DrawCommand implements Command {
     @Override
     public void execute() {
         before = layer.getContent();
-        RasterImage target = (RasterImage) before.copy();
+        RasterImage target = RasterImage.of(before.getImage());
         primitive.setRenderer(new LayerPixelRenderer(target));
         primitive.draw();
         after = target;

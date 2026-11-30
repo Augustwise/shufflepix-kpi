@@ -1,7 +1,6 @@
 package com.shufflepix.client.remote;
 
 import com.shufflepix.client.core.image.LayerImage;
-import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.io.ImageFileException;
 import com.shufflepix.client.io.ImageFileService;
 import javafx.scene.image.Image;
@@ -63,10 +62,5 @@ public class RemoteImageProxy implements LayerImage {
     @Override
     public int getHeight() {
         return height;
-    }
-
-    @Override
-    public RasterImage copy() {
-        return RasterImage.of(getImage());
     }
 }

@@ -8,6 +8,4 @@ public interface LayerImage {
     int getWidth();
 
     int getHeight();
-
-    LayerImage copy();
 }

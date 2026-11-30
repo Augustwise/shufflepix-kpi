@@ -79,11 +79,6 @@ class LayerCompositorTest {
             public int getHeight() {
                 return 8;
             }
-
-            @Override
-            public LayerImage copy() {
-                return this;
-            }
         };
         Layer hidden = new Layer("Hidden", lazyImage);
         hidden.setVisible(false);

@@ -74,11 +74,6 @@ public abstract class Effect implements LayerImage {
         return source.getHeight();
     }
 
-    @Override
-    public Effect copy() {
-        return wrap(source.copy());
-    }
-
     protected static WritableImage transformPixels(Image input, IntUnaryOperator transform) {
         int width = (int) input.getWidth();
         int height = (int) input.getHeight();

@@ -49,9 +49,4 @@ public class RasterImage implements LayerImage {
     public int getHeight() {
         return (int) pixels.getHeight();
     }
-
-    @Override
-    public RasterImage copy() {
-        return of(pixels);
-    }
 }
