@@ -8,6 +8,10 @@ import javafx.stage.Window;
 import java.util.Optional;
 
 public final class Dialogs {
+    public enum UnsavedChanges {
+        SAVE_TO_SERVER, EXPORT, DISCARD, CANCEL
+    }
+
     private Dialogs() {
     }
 
@@ -30,6 +34,29 @@ public final class Dialogs {
         alert.setHeaderText(null);
         Optional<ButtonType> answer = alert.showAndWait();
         return answer.isPresent() && answer.get() == ButtonType.YES;
+    }
+
+    public static UnsavedChanges confirmUnsavedChanges(Window owner) {
+        ButtonType save = new ButtonType("Зберегти на сервері", ButtonBar.ButtonData.OK_DONE);
+        ButtonType export = new ButtonType("Експортувати у файл", ButtonBar.ButtonData.OTHER);
+        ButtonType discard = new ButtonType("Відмовитися від змін", ButtonBar.ButtonData.NO);
+        ButtonType cancel = new ButtonType("Скасувати", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                "Поточний проєкт містить незбережені зміни.", save, export, discard, cancel);
+        alert.initOwner(owner);
+        alert.setTitle("Незбережені зміни");
+        alert.setHeaderText(null);
+        ButtonType answer = alert.showAndWait().orElse(cancel);
+        if (answer == save) {
+            return UnsavedChanges.SAVE_TO_SERVER;
+        }
+        if (answer == export) {
+            return UnsavedChanges.EXPORT;
+        }
+        if (answer == discard) {
+            return UnsavedChanges.DISCARD;
+        }
+        return UnsavedChanges.CANCEL;
     }
 
     public static boolean retry(Window owner, String message) {

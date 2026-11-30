@@ -32,12 +32,21 @@ public class ProjectStorage {
 
     public ProjectDto save(Project project) {
         Objects.requireNonNull(project, "Проєкт не може бути null");
+        return save(project, project.getName(), project.getServerId());
+    }
+
+    public ProjectDto saveAsNew(Project project, String name) {
+        Objects.requireNonNull(project, "Проєкт не може бути null");
+        return save(project, name, null);
+    }
+
+    private ProjectDto save(Project project, String name, UUID serverId) {
         List<Layer> projectLayers = project.getLayers();
         if (projectLayers.isEmpty()) {
             throw new IllegalArgumentException("Проєкт повинен містити щонайменше один шар");
         }
 
-        boolean isNewProject = project.getServerId() == null;
+        boolean isNewProject = serverId == null;
         List<SaveLayerRequest> layerRequests = new ArrayList<>(projectLayers.size());
         Map<String, byte[]> pngParts = new LinkedHashMap<>();
 
@@ -64,7 +73,7 @@ public class ProjectStorage {
         }
 
         SaveProjectRequest request = new SaveProjectRequest(
-                project.getName(),
+                name,
                 project.getWidth(),
                 project.getHeight(),
                 project.getBackgroundColor().toHex(),
@@ -73,7 +82,7 @@ public class ProjectStorage {
 
         ProjectDto saved = isNewProject
                 ? api.createProject(request, pngParts)
-                : api.saveProject(project.getServerId(), request, pngParts);
+                : api.saveProject(serverId, request, pngParts);
         if (saved == null || saved.id() == null) {
             throw new RemoteException(0, "BAD_RESPONSE", "Сервер повернув некоректні дані збереженого проєкту");
         }
@@ -85,14 +94,18 @@ public class ProjectStorage {
                 idByPosition.put(dto.position(), dto.id());
             }
         }
+        List<UUID> assignedIds = new ArrayList<>(projectLayers.size());
         for (int pos = 0; pos < projectLayers.size(); pos++) {
             Layer layer = projectLayers.get(pos);
-            UUID assignedId = idByPosition.getOrDefault(pos, layer.getServerId());
+            UUID assignedId = idByPosition.getOrDefault(pos, isNewProject ? null : layer.getServerId());
             if (assignedId == null) {
                 throw new RemoteException(0, "BAD_RESPONSE",
                         "Сервер не повернув ідентифікатор збереженого шару «" + layer.getName() + "»");
             }
-            layer.markSaved(assignedId);
+            assignedIds.add(assignedId);
+        }
+        for (int pos = 0; pos < projectLayers.size(); pos++) {
+            projectLayers.get(pos).markSaved(assignedIds.get(pos));
         }
 
         project.setName(saved.name());

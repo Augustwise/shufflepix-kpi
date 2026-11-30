@@ -58,7 +58,7 @@ public class ShufflePixApp extends Application {
         stage.setTitle("ShufflePix");
         stage.setScene(scene);
         stage.setOnCloseRequest(e -> {
-            if (!controller.confirmDiscardChanges()) {
+            if (!controller.confirmLeavingProject()) {
                 e.consume();
             }
         });

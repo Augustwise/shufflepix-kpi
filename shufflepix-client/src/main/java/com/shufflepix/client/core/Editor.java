@@ -81,8 +81,7 @@ public class Editor implements ToolContext {
 
     @Override
     public void commit(Primitive primitive) {
-        execute(new DrawCommand(project.getActiveLayer(), primitive));
-        project.markDirty();
+        execute(new DrawCommand(project, project.getActiveLayer(), primitive));
     }
 
     @Override

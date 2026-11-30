@@ -13,7 +13,6 @@ import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.render.LayerCompositor;
-import com.shufflepix.client.core.shape.TextLabel;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.tool.PencilTool;
 import com.shufflepix.client.core.tool.ShapeTool;
@@ -137,7 +136,7 @@ public class MainController {
 
     @FXML
     private void initialize() {
-        canvasView = new CanvasView(editor);
+        canvasView = new CanvasView(editor, canvasScroll);
         canvasView.setErrorHandler(this::showError);
         canvasView.setOnHiddenLayer(() -> Dialogs.warning(stage,
                 "Малювати на прихованому шарі неможливо. Зробіть шар видимим."));
@@ -186,7 +185,6 @@ public class MainController {
             onOpacityValueChanged(newVal.doubleValue());
         });
 
-        editor.setTextInputHandler(this::onTextRequested);
         editor.addChangeListener(this::refresh);
         refresh();
     }
@@ -198,7 +196,7 @@ public class MainController {
 
     @FXML
     private void onNewImage() {
-        if (!confirmDiscardChanges()) {
+        if (!confirmLeavingProject()) {
             return;
         }
         new NewImageDialog(stage).showAndWait().ifPresent(r -> {
@@ -210,7 +208,7 @@ public class MainController {
 
     @FXML
     private void onOpenFile() {
-        if (!confirmDiscardChanges()) {
+        if (!confirmLeavingProject()) {
             return;
         }
         FileChooser chooser = openImageChooser();
@@ -228,17 +226,22 @@ public class MainController {
 
     @FXML
     private void onExport() {
+        canvasView.commitTextInput();
+        exportImage();
+    }
+
+    private boolean exportImage() {
         Project project = editor.getProject();
         if (!compositor.hasVisibleLayers(project)
                 && !Dialogs.confirm(stage, "Усі шари приховані - підсумкове зображення буде порожнім. Продовжити?")) {
-            return;
+            return false;
         }
         FileChooser chooser = saveImageChooser(project.getName());
         Path targetPath;
         while (true) {
             File file = chooser.showSaveDialog(stage);
             if (file == null) {
-                return;
+                return false;
             }
             Path selected = file.toPath();
             Path resolved = resolveExportPath(selected, chooser.getSelectedExtensionFilter());
@@ -252,15 +255,20 @@ public class MainController {
             targetPath = resolved;
             break;
         }
-        Path finalTargetPath = targetPath;
-        safely(() -> {
-            ImageFile target = ImageFile.of(finalTargetPath);
+        try {
+            ImageFile target = ImageFile.of(targetPath);
             Color background = target.format().supportsAlpha()
                     ? Color.TRANSPARENT
                     : ImageFileService.opaqueBackground(project.getBackgroundColor());
             files.write(compositor.compose(project, background), target, background);
             setStatus("Збережено " + target.path().getFileName());
-        });
+            return true;
+        } catch (OutOfMemoryError e) {
+            showErrorMessage("Недостатньо оперативної пам'яті для виконання операції.");
+        } catch (RuntimeException e) {
+            showError(e);
+        }
+        return false;
     }
 
     @FXML
@@ -321,78 +329,64 @@ public class MainController {
 
     @FXML
     private void onSaveToServer() {
+        canvasView.commitTextInput();
+        saveToServer();
+    }
+
+    private boolean saveToServer() {
         Project project = editor.getProject();
-        if (project.getServerId() == null) {
-            saveNewProjectFlow(project, project.getName());
-            return;
-        }
         try {
+            if (project.getServerId() == null) {
+                return saveNewProjectFlow(project, project.getName());
+            }
             storage.save(project);
             setStatus("Проєкт «" + project.getName() + "» збережено на сервері");
+            return true;
         } catch (ServerUnavailableException e) {
-            offerExportOnServerUnavailable(e);
+            return offerExportOnServerUnavailable(e);
         } catch (RemoteException e) {
             if (e.isVersionConflict()) {
                 if (Dialogs.confirm(stage, e.getMessage() + "\n\nЗберегти вашу версію як новий проєкт?")) {
-                    saveConflictedAsNewProject(project);
+                    return saveNewProjectFlow(project, project.getName() + " (копія)");
                 }
             } else if (e.isNotFound()) {
                 project.detachFromServer();
                 project.markDirty();
                 if (Dialogs.confirm(stage, "Цей проєкт було видалено із сервера.\nЗберегти його як новий проєкт?")) {
-                    saveNewProjectFlow(project, project.getName());
+                    return saveNewProjectFlow(project, project.getName());
                 }
             } else {
                 showError(e);
             }
         } catch (RuntimeException e) {
             showError(e);
+        } finally {
+            refresh();
         }
-        refresh();
+        return false;
     }
 
-    private void saveConflictedAsNewProject(Project project) {
-        project.detachFromServer();
-        project.markDirty();
-        saveNewProjectFlow(project, project.getName() + " (копія)");
-    }
-
-    private void saveNewProjectFlow(Project project, String suggestedName) {
-        String originalName = project.getName();
+    private boolean saveNewProjectFlow(Project project, String suggestedName) {
         String candidate = suggestedName;
         while (true) {
             var entered = promptProjectName(candidate);
             if (entered.isEmpty()) {
-                project.setName(originalName);
-                refresh();
-                return;
+                return false;
             }
             candidate = entered.get();
-            project.setName(candidate);
             try {
-                storage.save(project);
+                storage.saveAsNew(project, candidate);
                 setStatus("Проєкт «" + project.getName() + "» збережено на сервері");
-                refresh();
-                return;
+                return true;
             } catch (ServerUnavailableException e) {
-                project.setName(originalName);
-                refresh();
-                offerExportOnServerUnavailable(e);
-                return;
-            } catch (RemoteException e) {
-                if (e.isNameConflict()) {
+                return offerExportOnServerUnavailable(e);
+            } catch (RuntimeException e) {
+                if (e instanceof RemoteException remote && remote.isNameConflict()) {
                     Dialogs.error(stage, e.getMessage());
                     continue;
                 }
-                project.setName(originalName);
                 showError(e);
-                refresh();
-                return;
-            } catch (RuntimeException e) {
-                project.setName(originalName);
-                showError(e);
-                refresh();
-                return;
+                return false;
             }
         }
     }
@@ -417,15 +411,14 @@ public class MainController {
         }
     }
 
-    private void offerExportOnServerUnavailable(ServerUnavailableException e) {
-        if (Dialogs.confirm(stage, e.getMessage() + "\n\nЕкспортувати зображення в локальний файл?")) {
-            onExport();
-        }
+    private boolean offerExportOnServerUnavailable(ServerUnavailableException e) {
+        return Dialogs.confirm(stage, e.getMessage() + "\n\nЕкспортувати зображення в локальний файл?")
+                && exportImage();
     }
 
     @FXML
     private void onOpenFromServer() {
-        if (!confirmDiscardChanges()) {
+        if (!confirmLeavingProject()) {
             return;
         }
         while (true) {
@@ -757,33 +750,31 @@ public class MainController {
             toolGroup.selectToggle(old);
             return;
         }
+        canvasView.commitTextInput();
         Tool tool = tools.get((String) selected.getUserData());
         editor.setTool(tool);
         setStatus("Інструмент: " + tool.getName());
     }
 
     public void cancelTool() {
+        canvasView.cancelTextInput();
         if (activeRenameCell != null) {
             activeRenameCell.cancelRename();
         }
         editor.getTool().onCancel(editor);
     }
 
-    private void onTextRequested(double x, double y) {
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.initOwner(stage);
-        dialog.setTitle("Текст");
-        dialog.setHeaderText(null);
-        dialog.setContentText("Напис:");
-        dialog.showAndWait()
-                .filter(text -> !text.isBlank())
-                .ifPresent(text -> safely(() -> editor.commit(
-                        new TextLabel(editor.getPreview(), editor.getCurrentStyle(), x, y, text))));
-    }
-
-    public boolean confirmDiscardChanges() {
-        return !editor.getProject().isDirty()
-                || Dialogs.confirm(stage, "Поточний проєкт містить незбережені зміни. Відмовитися від них?");
+    public boolean confirmLeavingProject() {
+        canvasView.commitTextInput();
+        if (!editor.getProject().isDirty()) {
+            return true;
+        }
+        return switch (Dialogs.confirmUnsavedChanges(stage)) {
+            case SAVE_TO_SERVER -> saveToServer();
+            case EXPORT -> exportImage();
+            case DISCARD -> true;
+            case CANCEL -> false;
+        };
     }
 
     private void refresh() {

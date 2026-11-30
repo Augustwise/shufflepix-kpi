@@ -133,7 +133,8 @@ class ProjectStorageTest {
 
         // Draw a green rectangle onto top layer -> marks ONLY top layer contentChanged=true
         Style greenFill = new Style(GREEN, GREEN, 1, "System", 12);
-        new DrawCommand(top, new RectangleShape((CanvasPreviewRenderer) null, greenFill, 0, 0, 16, 12)).execute();
+        new DrawCommand(project, top,
+                new RectangleShape((CanvasPreviewRenderer) null, greenFill, 0, 0, 16, 12)).execute();
         assertTrue(top.isContentChanged());
 
         // Duplicate bottom layer -> new layer without serverId, must upload its PNG
@@ -232,10 +233,11 @@ class ProjectStorageTest {
     }
 
     @Test
-    void handlesOptimisticLockVersionConflictAndAllowsSavingDetachedCopyAsNewProject() {
+    void handlesOptimisticLockVersionConflictAndSavesCopyWithoutDetachingFirst() {
         Project clientA = Project.blank(12, 12, Color.WHITE);
         clientA.setName("Спільний проєкт");
         ProjectDto created = storage.save(clientA);
+        UUID originalLayerId = clientA.getActiveLayer().getServerId();
 
         // Client B opens the same project at v0 and saves -> server advances to v1
         Project clientB = storage.open(created.id());
@@ -248,11 +250,12 @@ class ProjectStorageTest {
         RemoteException conflict = assertThrows(RemoteException.class, () -> storage.save(clientA));
         assertTrue(conflict.isVersionConflict());
 
-        // Client A detaches and saves its version as a new project
-        clientA.detachFromServer();
-        clientA.setName("Спільний проєкт (копія)");
-        ProjectDto savedCopy = storage.save(clientA);
+        ProjectDto savedCopy = storage.saveAsNew(clientA, "Спільний проєкт (копія)");
         assertNotEquals(created.id(), savedCopy.id());
+        assertEquals(savedCopy.id(), clientA.getServerId());
+        assertEquals("Спільний проєкт (копія)", clientA.getName());
+        assertNotEquals(originalLayerId, clientA.getActiveLayer().getServerId());
+        assertEquals(Set.of("layer-0"), backend.lastUploadedPartNames);
         assertEquals(0L, savedCopy.version());
         assertEquals(2, storage.catalog().size());
     }
