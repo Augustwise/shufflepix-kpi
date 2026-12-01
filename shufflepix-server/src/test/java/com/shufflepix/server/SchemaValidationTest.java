@@ -1,5 +1,8 @@
 package com.shufflepix.server;
 
+import com.shufflepix.common.image.PixelEffect;
+import com.shufflepix.common.image.PixelEffects;
+import com.shufflepix.server.domain.EffectTypeEntity;
 import com.shufflepix.server.repository.EffectTypeRepository;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
@@ -12,6 +15,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -51,7 +55,8 @@ class SchemaValidationTest {
 
     @Test
     void effectTypesAreSeeded() {
-        assertEquals(5, effectTypes.findAll().size());
+        assertEquals(PixelEffects.registered().stream().map(PixelEffect::code).collect(Collectors.toSet()),
+                effectTypes.findAll().stream().map(EffectTypeEntity::getCode).collect(Collectors.toSet()));
     }
 
     @Test

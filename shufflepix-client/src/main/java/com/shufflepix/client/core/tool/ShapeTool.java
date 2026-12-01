@@ -28,15 +28,15 @@ public class ShapeTool implements Tool {
     }
 
     public static ShapeTool line() {
-        return new ShapeTool("Лінія", LineShape::new);
+        return new Line();
     }
 
     public static ShapeTool rectangle() {
-        return new ShapeTool("Прямокутник", RectangleShape::between);
+        return new Rectangle();
     }
 
     public static ShapeTool ellipse() {
-        return new ShapeTool("Еліпс", EllipseShape::between);
+        return new Ellipse();
     }
 
     @Override
@@ -79,5 +79,53 @@ public class ShapeTool implements Tool {
         active = false;
         current = null;
         Tool.super.onCancel(ctx);
+    }
+
+    public static final class Line extends ShapeTool {
+        public Line() {
+            super("Лінія", LineShape::new);
+        }
+
+        @Override
+        public String getId() {
+            return "line";
+        }
+
+        @Override
+        public int getOrder() {
+            return 20;
+        }
+    }
+
+    public static final class Rectangle extends ShapeTool {
+        public Rectangle() {
+            super("Прямокутник", RectangleShape::between);
+        }
+
+        @Override
+        public String getId() {
+            return "rectangle";
+        }
+
+        @Override
+        public int getOrder() {
+            return 30;
+        }
+    }
+
+    public static final class Ellipse extends ShapeTool {
+        public Ellipse() {
+            super("Еліпс", EllipseShape::between);
+        }
+
+        @Override
+        public String getId() {
+            return "ellipse";
+        }
+
+        @Override
+        public int getOrder() {
+            return 40;
+        }
     }
 }

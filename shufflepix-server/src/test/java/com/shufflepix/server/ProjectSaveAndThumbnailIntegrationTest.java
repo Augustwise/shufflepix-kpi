@@ -10,6 +10,7 @@ import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.SaveLayerRequest;
 import com.shufflepix.common.dto.SaveProjectRequest;
 import com.shufflepix.common.image.PixelEffects;
+import com.shufflepix.common.image.PointEffect;
 import com.shufflepix.server.repository.LayerContentRepository;
 import com.shufflepix.server.repository.ProjectRepository;
 import com.shufflepix.server.repository.ProjectThumbnailRepository;
@@ -59,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class ProjectSaveAndThumbnailIntegrationTest {
+public class ProjectSaveAndThumbnailIntegrationTest {
     private static final EmbeddedPostgres POSTGRES = start();
 
     @Autowired
@@ -100,6 +101,28 @@ class ProjectSaveAndThumbnailIntegrationTest {
     @BeforeEach
     void cleanDatabase() {
         projects.deleteAll();
+    }
+
+    @Test
+    void registeredEffectCanBeSavedReloadedAndRenderedInTheThumbnail() throws Exception {
+        byte[] blackPng = solidPng(8, 8, Color.BLACK);
+        ProjectDto created = createSampleProject("Ефект із реєстру", 8, 8,
+                List.of(new SaveLayerRequest(null, "Фон", 0, true, 1.0,
+                        List.of(new EffectDto(RegisteredEffect.CODE, null)), "p0")),
+                Map.of("p0", blackPng));
+
+        List<LayerDto> layers = fetchLayers(created.id());
+        assertEquals(List.of(new EffectDto(RegisteredEffect.CODE, Map.of("blue", 192))), layers.getFirst().effects());
+
+        byte[] thumbnail = mvc.perform(get("/api/projects/{id}/thumbnail", created.id()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertEquals(0xFF0000C0, ImageIO.read(new ByteArrayInputStream(thumbnail)).getRGB(4, 4));
+
+        SaveProjectRequest invalid = new SaveProjectRequest("Некоректний параметр", 8, 8, "#FFFFFFFF", null,
+                List.of(new SaveLayerRequest(null, "Фон", 0, true, 1.0,
+                        List.of(new EffectDto(RegisteredEffect.CODE, Map.of("blue", 256))), "p0")));
+        assertBadCreate(invalid, Map.of("p0", blackPng));
     }
 
     @Test
@@ -585,5 +608,29 @@ class ProjectSaveAndThumbnailIntegrationTest {
 
     private static int blue(int argb) {
         return argb & 0xFF;
+    }
+
+    public static final class RegisteredEffect extends PointEffect {
+        private static final String CODE = "TEST_SET_BLUE";
+
+        @Override
+        public String code() {
+            return CODE;
+        }
+
+        @Override
+        public String name() {
+            return "Змінити синю складову";
+        }
+
+        @Override
+        public List<IntegerParameter> editableParameters() {
+            return List.of(new IntegerParameter("blue", "Синій: %d", 0, 255, 192, false));
+        }
+
+        @Override
+        protected int transform(int argb, Map<String, Object> parameters) {
+            return (argb & 0xFFFFFF00) | ((Number) parameters.get("blue")).intValue();
+        }
     }
 }

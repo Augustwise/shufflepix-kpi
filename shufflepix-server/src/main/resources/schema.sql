@@ -73,11 +73,3 @@ CREATE TABLE IF NOT EXISTS project_thumbnails (
 );
 
 ALTER TABLE project_thumbnails ALTER COLUMN image_png SET STORAGE EXTERNAL;
-
-INSERT INTO effect_types (code, name, default_parameters) VALUES
-    ('GRAYSCALE', 'Чорно-білий',   '{}'),
-    ('INFRARED',  'Інфрачервоний', '{}'),
-    ('NEGATIVE',  'Негатив',       '{}'),
-    ('SEPIA',     'Сепія',         '{}'),
-    ('BLUR',      'Розмиття',      '{"radius": 5}')
-ON CONFLICT (code) DO NOTHING;

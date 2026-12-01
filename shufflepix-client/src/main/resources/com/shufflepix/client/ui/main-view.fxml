@@ -14,8 +14,6 @@
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.Slider?>
 <?import javafx.scene.control.Spinner?>
-<?import javafx.scene.control.ToggleButton?>
-<?import javafx.scene.control.ToggleGroup?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
@@ -24,10 +22,6 @@
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.shufflepix.client.ui.MainController"
             prefWidth="1280" prefHeight="800">
-
-    <fx:define>
-        <ToggleGroup fx:id="toolGroup"/>
-    </fx:define>
 
     <top>
         <MenuBar>
@@ -47,13 +41,7 @@
                 <MenuItem text="Зменшити" accelerator="Shortcut+MINUS" onAction="#onZoomOut"/>
                 <MenuItem text="Масштаб 100 %" accelerator="Shortcut+DIGIT0" onAction="#onZoomReset"/>
             </Menu>
-            <Menu text="Ефекти">
-                <MenuItem text="Чорно-білий" userData="GRAYSCALE" onAction="#onApplyEffect"/>
-                <MenuItem text="Інфрачервоний" userData="INFRARED" onAction="#onApplyEffect"/>
-                <MenuItem text="Негатив" userData="NEGATIVE" onAction="#onApplyEffect"/>
-                <MenuItem text="Сепія" userData="SEPIA" onAction="#onApplyEffect"/>
-                <MenuItem text="Розмиття…" onAction="#onApplyBlur"/>
-            </Menu>
+            <Menu fx:id="effectsMenu" text="Ефекти"/>
             <Menu text="Проєкт">
                 <MenuItem text="Зберегти проєкт" onAction="#onSaveToServer"/>
                 <MenuItem text="Відкрити проєкт…" onAction="#onOpenFromServer"/>
@@ -66,12 +54,7 @@
         <VBox styleClass="tool-panel" spacing="6">
             <padding><Insets top="8" right="8" bottom="8" left="8"/></padding>
             <Label text="Інструменти" styleClass="panel-title"/>
-            <ToggleButton text="Олівець" userData="pencil" toggleGroup="$toolGroup" selected="true" maxWidth="Infinity"/>
-            <ToggleButton text="Лінія" userData="line" toggleGroup="$toolGroup" maxWidth="Infinity"/>
-            <ToggleButton text="Прямокутник" userData="rectangle" toggleGroup="$toolGroup" maxWidth="Infinity"/>
-            <ToggleButton text="Еліпс" userData="ellipse" toggleGroup="$toolGroup" maxWidth="Infinity"/>
-            <ToggleButton text="Гумка" userData="eraser" toggleGroup="$toolGroup" maxWidth="Infinity"/>
-            <ToggleButton text="Текст" userData="text" toggleGroup="$toolGroup" maxWidth="Infinity"/>
+            <VBox fx:id="toolButtons" spacing="6"/>
             <Separator/>
             <Label text="Товщина лінії"/>
             <Spinner fx:id="lineWidthSpinner" editable="true" maxWidth="Infinity"/>

@@ -1,122 +1,87 @@
 package com.shufflepix.common.image;
 
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.ServiceLoader;
 
-/**
- * Pure ARGB pixel implementations of visual effects shared between client decorators
- * and server-side thumbnail generation.
- */
+/** Registry and shared ARGB operations for the editor and server thumbnail renderer. */
 public final class PixelEffects {
-    public static final String CODE_GRAYSCALE = "GRAYSCALE";
-    public static final String CODE_INFRARED = "INFRARED";
-    public static final String CODE_NEGATIVE = "NEGATIVE";
-    public static final String CODE_SEPIA = "SEPIA";
-    public static final String CODE_BLUR = "BLUR";
+    public static final String CODE_GRAYSCALE = GrayscalePixels.CODE;
+    public static final String CODE_INFRARED = InfraredPixels.CODE;
+    public static final String CODE_NEGATIVE = NegativePixels.CODE;
+    public static final String CODE_SEPIA = SepiaPixels.CODE;
+    public static final String CODE_BLUR = BlurPixels.CODE;
 
-    public static final String PARAM_RADIUS = "radius";
-    public static final int DEFAULT_BLUR_RADIUS = 5;
+    public static final String PARAM_RADIUS = BlurPixels.PARAM_RADIUS;
+    public static final int DEFAULT_BLUR_RADIUS = BlurPixels.DEFAULT_RADIUS;
     private static final int BOX_PASSES = 3;
+
+    private static final List<PixelEffect> EFFECTS = ServiceLoader.load(PixelEffect.class, PixelEffect.class.getClassLoader())
+            .stream()
+            .map(ServiceLoader.Provider::get)
+            .sorted(Comparator.comparingInt(PixelEffect::order).thenComparing(PixelEffect::code))
+            .toList();
+    private static final Map<String, PixelEffect> BY_CODE = indexByCode();
 
     private PixelEffects() {
     }
 
+    public static List<PixelEffect> registered() {
+        return EFFECTS;
+    }
+
+    public static Optional<PixelEffect> find(String code) {
+        return code == null ? Optional.empty() : Optional.ofNullable(BY_CODE.get(code));
+    }
+
+    private static Map<String, PixelEffect> indexByCode() {
+        Map<String, PixelEffect> effects = new HashMap<>();
+        for (PixelEffect effect : EFFECTS) {
+            if (effects.putIfAbsent(effect.code(), effect) != null) {
+                throw new IllegalStateException("Повторний код ефекту: " + effect.code());
+            }
+        }
+        return Map.copyOf(effects);
+    }
+
     public static int grayscalePixel(int argb) {
-        int a = argb & 0xFF000000;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-        int gray = (77 * r + 150 * g + 29 * b + 128) >>> 8;
-        return a | (gray << 16) | (gray << 8) | gray;
+        return GrayscalePixels.transform(argb);
     }
 
     public static int infraredPixel(int argb) {
-        int a = argb & 0xFF000000;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-        int ir = clamp((int) Math.round(0.50 * r + 1.40 * g - 0.90 * b));
-        return a | (ir << 16) | (ir << 8) | ir;
+        return InfraredPixels.transform(argb);
     }
 
     public static int negativePixel(int argb) {
-        int a = argb & 0xFF000000;
-        int r = 255 - ((argb >>> 16) & 0xFF);
-        int g = 255 - ((argb >>> 8) & 0xFF);
-        int b = 255 - (argb & 0xFF);
-        return a | (r << 16) | (g << 8) | b;
+        return NegativePixels.transform(argb);
     }
 
     public static int sepiaPixel(int argb) {
-        int a = argb & 0xFF000000;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-        int nr = clamp((int) Math.round(0.393 * r + 0.769 * g + 0.189 * b));
-        int ng = clamp((int) Math.round(0.349 * r + 0.686 * g + 0.168 * b));
-        int nb = clamp((int) Math.round(0.272 * r + 0.534 * g + 0.131 * b));
-        return a | (nr << 16) | (ng << 8) | nb;
+        return SepiaPixels.transform(argb);
     }
 
     /**
-     * Applies a known visual effect in-place on straight (non-premultiplied) ARGB pixels.
+     * Applies a registered effect in-place on straight (non-premultiplied) ARGB pixels.
      *
      * @return {@code true} if the effect code was recognized and applied, {@code false} otherwise
      */
     public static boolean apply(int[] argb, int width, int height, String effectCode, Map<String, Object> parameters) {
-        if (argb == null || width <= 0 || height <= 0 || effectCode == null) {
+        if (argb == null || width <= 0 || height <= 0) {
             return false;
         }
-        return switch (effectCode) {
-            case CODE_GRAYSCALE -> {
-                for (int i = 0; i < argb.length; i++) {
-                    if ((argb[i] >>> 24) != 0) {
-                        argb[i] = grayscalePixel(argb[i]);
-                    }
-                }
-                yield true;
-            }
-            case CODE_INFRARED -> {
-                for (int i = 0; i < argb.length; i++) {
-                    if ((argb[i] >>> 24) != 0) {
-                        argb[i] = infraredPixel(argb[i]);
-                    }
-                }
-                yield true;
-            }
-            case CODE_NEGATIVE -> {
-                for (int i = 0; i < argb.length; i++) {
-                    if ((argb[i] >>> 24) != 0) {
-                        argb[i] = negativePixel(argb[i]);
-                    }
-                }
-                yield true;
-            }
-            case CODE_SEPIA -> {
-                for (int i = 0; i < argb.length; i++) {
-                    if ((argb[i] >>> 24) != 0) {
-                        argb[i] = sepiaPixel(argb[i]);
-                    }
-                }
-                yield true;
-            }
-            case CODE_BLUR -> {
-                int radius = extractBlurRadius(parameters);
-                blurArgb(argb, width, height, radius);
-                yield true;
-            }
-            default -> false;
-        };
+        PixelEffect effect = find(effectCode).orElse(null);
+        if (effect == null) {
+            return false;
+        }
+        effect.apply(argb, width, height, effect.parametersWithDefaults(parameters));
+        return true;
     }
 
     public static int extractBlurRadius(Map<String, Object> parameters) {
-        if (parameters == null) {
-            return DEFAULT_BLUR_RADIUS;
-        }
-        Object raw = parameters.get(PARAM_RADIUS);
-        if (raw instanceof Number n) {
-            return Math.max(1, n.intValue());
-        }
-        return DEFAULT_BLUR_RADIUS;
+        return BlurPixels.radius(parameters);
     }
 
     /**

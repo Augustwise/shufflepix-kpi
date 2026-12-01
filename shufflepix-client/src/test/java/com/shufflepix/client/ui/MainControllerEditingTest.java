@@ -2,9 +2,13 @@ package com.shufflepix.client.ui;
 
 import com.shufflepix.client.config.ClientConfig;
 import com.shufflepix.client.core.Editor;
+import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Project;
+import com.shufflepix.client.core.shape.LineShape;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.tool.ShapeTool;
+import com.shufflepix.client.core.tool.Tool;
+import com.shufflepix.client.core.tool.ToolContext;
 import com.shufflepix.client.io.ImageFileService;
 import com.shufflepix.client.io.ImageFormat;
 import com.shufflepix.client.remote.ProjectStorage;
@@ -13,6 +17,8 @@ import com.shufflepix.client.remote.RestClient;
 import com.shufflepix.client.remote.ServerApiClient;
 import com.shufflepix.common.api.Limits;
 import com.shufflepix.common.dto.ProjectDto;
+import com.shufflepix.common.image.PixelEffects;
+import com.shufflepix.common.image.PointEffect;
 import javafx.application.Platform;
 import javafx.event.EventType;
 import javafx.fxml.FXMLLoader;
@@ -26,6 +32,8 @@ import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.PixelReader;
@@ -45,6 +53,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -54,11 +63,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class MainControllerEditingTest {
+public class MainControllerEditingTest {
     @BeforeAll
     static void initJavaFx() throws Exception {
         try {
@@ -68,6 +78,66 @@ class MainControllerEditingTest {
         }
         onFx(() -> {
             Platform.setImplicitExit(false);
+            return null;
+        });
+    }
+
+    @Test
+    void serviceProvidersAppearInTheEditorAndParticipateInEditingHistory() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            editor.setProject(Project.blank(100, 80, Color.WHITE));
+            var layer = editor.getProject().getActiveLayer();
+            Color red = new Color(255, 0, 0, 255);
+            layer.setContent(RasterImage.filled(100, 80, red));
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MenuItem effect = findEffect(fixture.stage(), RegisteredEffect.CODE);
+                assertEquals("Вилучення червоного", effect.getText());
+                effect.fire();
+                assertEquals(RegisteredEffect.CODE, layer.getEffects().getFirst().getCode());
+                assertEquals(Color.BLACK.toArgb(), layer.getRendered().getImage().getPixelReader().getArgb(0, 0));
+                editor.undo();
+                assertEquals(red.toArgb(), layer.getRendered().getImage().getPixelReader().getArgb(0, 0));
+                editor.redo();
+                assertEquals(Color.BLACK.toArgb(), layer.getRendered().getImage().getPixelReader().getArgb(0, 0));
+
+                fixture.stage().getScene().getRoot().lookupAll(".toggle-button").stream()
+                        .map(ToggleButton.class::cast)
+                        .filter(button -> RegisteredTool.class.getName().equals(button.getUserData()))
+                        .findFirst().orElseThrow().fire();
+                assertInstanceOf(RegisteredTool.class, editor.getTool());
+                press(fixture.controller().getCanvasView().getImageCanvas(), 12, 12);
+                assertEquals(Color.BLACK.toArgb(), layer.getContent().getImage().getPixelReader().getArgb(15, 12));
+                editor.undo();
+                assertEquals(red.toArgb(), layer.getContent().getImage().getPixelReader().getArgb(15, 12));
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void blurMenuAcceptsAndCancelsTheParameterDialog() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MenuItem blur = findEffect(fixture.stage(), PixelEffects.CODE_BLUR);
+                assertEquals("Розмиття…", blur.getText());
+                choose(fixture.stage(), "Скасувати");
+                blur.fire();
+                assertFalse(editor.getHistory().canUndo());
+
+                choose(fixture.stage(), "Застосувати");
+                blur.fire();
+                var effect = editor.getProject().getActiveLayer().getEffects().getFirst();
+                assertEquals(PixelEffects.CODE_BLUR, effect.getCode());
+                assertEquals(Map.of(PixelEffects.PARAM_RADIUS, PixelEffects.DEFAULT_BLUR_RADIUS), effect.getParameters());
+            } finally {
+                fixture.stage().hide();
+            }
             return null;
         });
     }
@@ -326,6 +396,14 @@ class MainControllerEditingTest {
         return new Fixture(stage, controller);
     }
 
+    private static MenuItem findEffect(Stage stage, String code) {
+        MenuBar menuBar = (MenuBar) stage.getScene().getRoot().lookup(".menu-bar");
+        return menuBar.getMenus().stream()
+                .flatMap(menu -> menu.getItems().stream())
+                .filter(item -> code.equals(item.getUserData()))
+                .findFirst().orElseThrow();
+    }
+
     private static void choose(Stage owner, String label) {
         Platform.runLater(() -> Window.getWindows().stream()
                 .filter(window -> window instanceof Stage stage && stage.getOwner() == owner)
@@ -365,5 +443,44 @@ class MainControllerEditingTest {
     }
 
     private record Fixture(Stage stage, MainController controller) {
+    }
+
+    public static final class RegisteredEffect extends PointEffect {
+        private static final String CODE = "TEST_REMOVE_RED";
+
+        @Override
+        public String code() {
+            return CODE;
+        }
+
+        @Override
+        public String name() {
+            return "Вилучення червоного";
+        }
+
+        @Override
+        protected int transform(int argb, Map<String, Object> parameters) {
+            return argb & 0xFF00FFFF;
+        }
+    }
+
+    public static final class RegisteredTool implements Tool {
+        @Override
+        public String getName() {
+            return "Штрих";
+        }
+
+        @Override
+        public void onPress(ToolContext ctx, double x, double y) {
+            ctx.commit(new LineShape(ctx.getPreview(), ctx.getCurrentStyle(), x, y, x + 8, y));
+        }
+
+        @Override
+        public void onDrag(ToolContext ctx, double x, double y) {
+        }
+
+        @Override
+        public void onRelease(ToolContext ctx, double x, double y) {
+        }
     }
 }

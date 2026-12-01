@@ -12,16 +12,26 @@ public class PencilTool implements Tool {
     }
 
     public static PencilTool pencil() {
-        return new PencilTool(false);
+        return new Pencil();
     }
 
     public static PencilTool eraser() {
-        return new PencilTool(true);
+        return new Eraser();
     }
 
     @Override
     public String getName() {
         return eraser ? "Гумка" : "Олівець";
+    }
+
+    @Override
+    public String getId() {
+        return eraser ? "eraser" : "pencil";
+    }
+
+    @Override
+    public int getOrder() {
+        return eraser ? 50 : 10;
     }
 
     @Override
@@ -56,5 +66,17 @@ public class PencilTool implements Tool {
     public void onCancel(ToolContext ctx) {
         stroke = null;
         Tool.super.onCancel(ctx);
+    }
+
+    public static final class Pencil extends PencilTool {
+        public Pencil() {
+            super(false);
+        }
+    }
+
+    public static final class Eraser extends PencilTool {
+        public Eraser() {
+            super(true);
+        }
     }
 }

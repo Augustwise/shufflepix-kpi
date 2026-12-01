@@ -1,7 +1,6 @@
 package com.shufflepix.client.ui;
 
 import com.shufflepix.client.core.Editor;
-import com.shufflepix.client.core.effect.BlurEffect;
 import com.shufflepix.client.core.effect.Effect;
 import com.shufflepix.client.core.history.AddLayerCommand;
 import com.shufflepix.client.core.history.ApplyEffectCommand;
@@ -14,10 +13,8 @@ import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.render.LayerCompositor;
 import com.shufflepix.client.core.style.Color;
-import com.shufflepix.client.core.tool.PencilTool;
-import com.shufflepix.client.core.tool.ShapeTool;
-import com.shufflepix.client.core.tool.TextTool;
 import com.shufflepix.client.core.tool.Tool;
+import com.shufflepix.client.core.tool.ToolRegistry;
 import com.shufflepix.client.io.ImageFile;
 import com.shufflepix.client.io.ImageFileException;
 import com.shufflepix.client.io.ImageFileService;
@@ -25,15 +22,16 @@ import com.shufflepix.client.io.ImageFormat;
 import com.shufflepix.client.remote.ProjectStorage;
 import com.shufflepix.client.remote.RemoteException;
 import com.shufflepix.client.remote.ServerUnavailableException;
-import com.shufflepix.client.ui.dialog.BlurDialog;
+import com.shufflepix.client.ui.dialog.EffectDialog;
 import com.shufflepix.client.ui.dialog.NewImageDialog;
 import com.shufflepix.client.ui.dialog.ProjectCatalogDialog;
 import com.shufflepix.common.api.Limits;
 import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.dto.ProjectSummaryDto;
+import com.shufflepix.common.image.PixelEffect;
+import com.shufflepix.common.image.PixelEffects;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
-import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -44,12 +42,14 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Toggle;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.input.ClipboardContent;
@@ -60,6 +60,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -91,16 +92,11 @@ public class MainController {
     private final ImageFileService files;
     private final ProjectStorage storage;
     private final LayerCompositor compositor = new LayerCompositor();
-    private final Map<String, Tool> tools = Map.of(
-            "pencil", PencilTool.pencil(),
-            "line", ShapeTool.line(),
-            "rectangle", ShapeTool.rectangle(),
-            "ellipse", ShapeTool.ellipse(),
-            "eraser", PencilTool.eraser(),
-            "text", new TextTool());
+    private final ToggleGroup toolGroup = new ToggleGroup();
     private final List<LayerCell> renderedLayerCells = new ArrayList<>();
 
-    @FXML private ToggleGroup toolGroup;
+    @FXML private VBox toolButtons;
+    @FXML private Menu effectsMenu;
     @FXML private Spinner<Integer> lineWidthSpinner;
     @FXML private CheckBox fillCheck;
     @FXML private ComboBox<String> fontCombo;
@@ -146,7 +142,8 @@ public class MainController {
 
         paletteBox.getChildren().add(new ColorPalette(editor::setStrokeColor, editor::setFillColor));
 
-        toolGroup.selectedToggleProperty().addListener((obs, old, selected) -> onToolSelected(old, selected));
+        initializeTools();
+        initializeEffectsMenu();
         lineWidthSpinner.setValueFactory(new javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory(1, 100, 2));
         lineWidthSpinner.valueProperty().addListener((o, a, v) -> editor.setLineWidth(v));
         fillCheck.selectedProperty().addListener((o, a, v) -> editor.setFillEnabled(v));
@@ -189,6 +186,31 @@ public class MainController {
 
         editor.addChangeListener(this::refresh);
         refresh();
+    }
+
+    private void initializeTools() {
+        for (Tool tool : ToolRegistry.createTools()) {
+            ToggleButton button = new ToggleButton(tool.getName());
+            button.setUserData(tool.getId());
+            button.getProperties().put(Tool.class, tool);
+            button.setToggleGroup(toolGroup);
+            button.setMaxWidth(Double.MAX_VALUE);
+            toolButtons.getChildren().add(button);
+        }
+        Toggle first = toolGroup.getToggles().getFirst();
+        toolGroup.selectToggle(first);
+        editor.setTool((Tool) first.getProperties().get(Tool.class));
+        toolGroup.selectedToggleProperty().addListener((obs, old, selected) -> onToolSelected(old, selected));
+    }
+
+    private void initializeEffectsMenu() {
+        for (PixelEffect effect : PixelEffects.registered()) {
+            String label = effect.name() + (effect.editableParameters().isEmpty() ? "" : "…");
+            MenuItem item = new MenuItem(label);
+            item.setUserData(effect.code());
+            item.setOnAction(event -> applyEffect(effect));
+            effectsMenu.getItems().add(item);
+        }
     }
 
     public void setStage(Stage stage) {
@@ -305,28 +327,16 @@ public class MainController {
         setZoom(1.0);
     }
 
-    @FXML
-    private void onApplyEffect(ActionEvent event) {
-        String code = (String) ((MenuItem) event.getSource()).getUserData();
-        applyEffect(code, Map.of());
-    }
-
-    @FXML
-    private void onApplyBlur() {
-        Image preview;
-        try {
-            preview = editor.getProject().getActiveLayer().getRendered().getImage();
-        } catch (RuntimeException e) {
-            showError(e);
-            return;
-        }
-        new BlurDialog(stage, preview).showAndWait()
-                .ifPresent(radius -> applyEffect(BlurEffect.CODE, Map.of(BlurEffect.PARAM_RADIUS, radius)));
-    }
-
-    private void applyEffect(String code, Map<String, Object> parameters) {
+    private void applyEffect(PixelEffect effect) {
         Project project = editor.getProject();
-        safely(() -> editor.execute(new ApplyEffectCommand(project, project.getActiveLayer(), code, parameters)));
+        Layer layer = project.getActiveLayer();
+        safely(() -> {
+            Optional<Map<String, Object>> parameters = effect.editableParameters().isEmpty()
+                    ? Optional.of(effect.defaultParameters())
+                    : new EffectDialog<Map<String, Object>>(stage, effect, layer.getRendered().getImage(), Function.identity())
+                            .showAndWait();
+            parameters.ifPresent(values -> editor.execute(new ApplyEffectCommand(project, layer, effect.code(), values)));
+        });
     }
 
     @FXML
@@ -751,7 +761,7 @@ public class MainController {
             return;
         }
         canvasView.commitTextInput();
-        Tool tool = tools.get((String) selected.getUserData());
+        Tool tool = (Tool) selected.getProperties().get(Tool.class);
         editor.setTool(tool);
         setStatus("Інструмент: " + tool.getName());
     }

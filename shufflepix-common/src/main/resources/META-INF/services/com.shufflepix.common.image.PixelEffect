@@ -1,0 +1,5 @@
+com.shufflepix.common.image.GrayscalePixels
+com.shufflepix.common.image.InfraredPixels
+com.shufflepix.common.image.NegativePixels
+com.shufflepix.common.image.SepiaPixels
+com.shufflepix.common.image.BlurPixels

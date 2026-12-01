@@ -1,0 +1,1 @@
+com.shufflepix.client.ui.MainControllerEditingTest$RegisteredTool

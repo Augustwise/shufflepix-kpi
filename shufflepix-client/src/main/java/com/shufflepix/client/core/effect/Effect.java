@@ -1,6 +1,8 @@
 package com.shufflepix.client.core.effect;
 
 import com.shufflepix.client.core.image.LayerImage;
+import com.shufflepix.common.image.PixelEffect;
+import com.shufflepix.common.image.PixelEffects;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
@@ -18,24 +20,9 @@ public abstract class Effect implements LayerImage {
     }
 
     public static Effect create(String code, LayerImage source, Map<String, Object> parameters) {
-        if (code == null) {
-            throw new IllegalArgumentException("Невідомий ефект: null");
-        }
-        Map<String, Object> params = parameters == null ? Map.of() : parameters;
-        return switch (code) {
-            case GrayscaleEffect.CODE -> new GrayscaleEffect(source);
-            case InfraredEffect.CODE -> new InfraredEffect(source);
-            case NegativeEffect.CODE -> new NegativeEffect(source);
-            case SepiaEffect.CODE -> new SepiaEffect(source);
-            case BlurEffect.CODE -> {
-                Object raw = params.getOrDefault(BlurEffect.PARAM_RADIUS, BlurEffect.DEFAULT_RADIUS);
-                if (!(raw instanceof Number num)) {
-                    throw new IllegalArgumentException("Некоректний радіус розмиття: " + raw);
-                }
-                yield new BlurEffect(source, num.intValue());
-            }
-            default -> throw new IllegalArgumentException("Невідомий ефект: " + code);
-        };
+        PixelEffect effect = PixelEffects.find(code)
+                .orElseThrow(() -> new IllegalArgumentException("Невідомий ефект: " + code));
+        return new RegisteredEffect(source, effect, effect.parametersForEditor(parameters));
     }
 
     public abstract String getCode();
@@ -88,5 +75,49 @@ public abstract class Effect implements LayerImage {
         }
         result.getPixelWriter().setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
         return result;
+    }
+
+    private static final class RegisteredEffect extends Effect {
+        private final PixelEffect effect;
+        private final Map<String, Object> parameters;
+
+        private RegisteredEffect(LayerImage source, PixelEffect effect, Map<String, Object> parameters) {
+            super(source);
+            this.effect = effect;
+            this.parameters = parameters;
+        }
+
+        @Override
+        public String getCode() {
+            return effect.code();
+        }
+
+        @Override
+        public String getDisplayName() {
+            return effect.displayName(parameters);
+        }
+
+        @Override
+        public Map<String, Object> getParameters() {
+            return parameters;
+        }
+
+        @Override
+        public Effect wrap(LayerImage newSource) {
+            return new RegisteredEffect(newSource, effect, parameters);
+        }
+
+        @Override
+        protected Image apply(Image input) {
+            int width = (int) input.getWidth();
+            int height = (int) input.getHeight();
+            int[] pixels = new int[width * height];
+            var format = PixelFormat.getIntArgbInstance();
+            input.getPixelReader().getPixels(0, 0, width, height, format, pixels, 0, width);
+            effect.apply(pixels, width, height, parameters);
+            WritableImage result = new WritableImage(width, height);
+            result.getPixelWriter().setPixels(0, 0, width, height, format, pixels, 0, width);
+            return result;
+        }
     }
 }

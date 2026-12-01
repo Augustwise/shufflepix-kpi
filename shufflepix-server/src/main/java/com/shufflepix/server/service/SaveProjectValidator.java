@@ -111,17 +111,10 @@ public class SaveProjectValidator {
         if (effect == null || effect.effectCode() == null || effect.effectCode().isBlank()) {
             throw new InvalidRequestException("Некоректний ефект для шару «" + layerName + "»");
         }
-        if (PixelEffects.CODE_BLUR.equals(effect.effectCode())
-                && effect.parameters() != null
-                && effect.parameters().containsKey(PixelEffects.PARAM_RADIUS)) {
-            Object raw = effect.parameters().get(PixelEffects.PARAM_RADIUS);
-            if (!(raw instanceof Number num)) {
-                throw new InvalidRequestException("Радіус розмиття має бути додатним цілим числом");
-            }
-            double val = num.doubleValue();
-            if (!Double.isFinite(val) || val != Math.floor(val) || val < 1 || val > Limits.MAX_CANVAS_SIZE) {
-                throw new InvalidRequestException("Радіус розмиття має бути цілим числом від 1 до " + Limits.MAX_CANVAS_SIZE);
-            }
+        try {
+            PixelEffects.find(effect.effectCode()).ifPresent(type -> type.validateParameters(effect.parameters()));
+        } catch (IllegalArgumentException e) {
+            throw new InvalidRequestException(e.getMessage());
         }
     }
 

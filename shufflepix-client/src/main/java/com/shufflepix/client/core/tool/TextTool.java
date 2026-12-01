@@ -7,6 +7,16 @@ public class TextTool implements Tool {
     }
 
     @Override
+    public String getId() {
+        return "text";
+    }
+
+    @Override
+    public int getOrder() {
+        return 60;
+    }
+
+    @Override
     public void onPress(ToolContext ctx, double x, double y) {
         ctx.requestTextInput(x, y);
     }
