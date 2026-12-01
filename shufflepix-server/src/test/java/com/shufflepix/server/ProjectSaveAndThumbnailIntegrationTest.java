@@ -3,6 +3,7 @@ package com.shufflepix.server;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shufflepix.common.api.ApiPaths;
+import com.shufflepix.common.api.Limits;
 import com.shufflepix.common.dto.EffectDto;
 import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.common.dto.ProjectDto;
@@ -148,6 +149,8 @@ class ProjectSaveAndThumbnailIntegrationTest {
         // Layers are persisted in order with trimmed names and effects
         List<LayerDto> layers = fetchLayers(created.id());
         assertEquals(3, layers.size());
+        assertEquals(Map.of(0, layers.get(0).id(), 1, layers.get(1).id(), 2, layers.get(2).id()),
+                created.layerIdsByPosition());
         assertEquals("Фон", layers.get(0).name());
         assertEquals(0, layers.get(0).position());
         assertEquals(List.of(new EffectDto(PixelEffects.CODE_NEGATIVE, Map.of())), layers.get(0).effects());
@@ -211,7 +214,9 @@ class ProjectSaveAndThumbnailIntegrationTest {
         // - swap Red (0 -> 1, unchanged contentPart=null, replace effects GRAYSCALE -> SEPIA)
         // - swap Blue (1 -> 0, changed content -> yellowPng)
         // - delete "Зайвий" (position 2)
-        // - add new layer "Новий" at position 2 (hidden)
+        // - add a hidden layer with a duplicate name at the length limit
+        String copySuffix = " (копія)";
+        String copyName = "А".repeat(Limits.MAX_NAME_LENGTH - copySuffix.length()) + copySuffix;
         SaveProjectRequest update = new SaveProjectRequest(
                 "Багатошаровий",
                 64,
@@ -219,11 +224,11 @@ class ProjectSaveAndThumbnailIntegrationTest {
                 "#FFFFFFFF",
                 created.version(),
                 List.of(
+                        new SaveLayerRequest(null, copyName, 2, false, 0.8,
+                                List.of(new EffectDto(PixelEffects.CODE_INFRARED, Map.of())), "new-layer"),
                         new SaveLayerRequest(blueId, "Жовтий низ", 0, true, 1.0, List.of(), "new-blue"),
                         new SaveLayerRequest(redId, "Червоний верх", 1, true, 1.0,
-                                List.of(new EffectDto(PixelEffects.CODE_SEPIA, Map.of())), null),
-                        new SaveLayerRequest(null, "Новий", 2, false, 0.8,
-                                List.of(new EffectDto(PixelEffects.CODE_INFRARED, Map.of())), "new-layer")
+                                List.of(new EffectDto(PixelEffects.CODE_SEPIA, Map.of())), null)
                 ));
 
         MvcResult saveResult = mvc.perform(multipartProject(HttpMethod.PUT, "/api/projects/" + created.id(), update,
@@ -237,6 +242,7 @@ class ProjectSaveAndThumbnailIntegrationTest {
 
         List<LayerDto> afterLayers = fetchLayers(created.id());
         assertEquals(3, afterLayers.size());
+        assertEquals(Map.of(0, blueId, 1, redId, 2, afterLayers.get(2).id()), updated.layerIdsByPosition());
         assertEquals(blueId, afterLayers.get(0).id());
         assertEquals("Жовтий низ", afterLayers.get(0).name());
         assertEquals(0, afterLayers.get(0).position());
@@ -246,7 +252,7 @@ class ProjectSaveAndThumbnailIntegrationTest {
         assertEquals(1, afterLayers.get(1).position());
         assertEquals(List.of(new EffectDto(PixelEffects.CODE_SEPIA, Map.of())), afterLayers.get(1).effects());
 
-        assertEquals("Новий", afterLayers.get(2).name());
+        assertEquals(copyName, afterLayers.get(2).name());
         assertEquals(2, afterLayers.get(2).position());
         assertEquals(List.of(new EffectDto(PixelEffects.CODE_INFRARED, Map.of())), afterLayers.get(2).effects());
 

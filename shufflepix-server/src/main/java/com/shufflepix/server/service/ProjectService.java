@@ -64,9 +64,9 @@ public class ProjectService {
         project.setBackgroundColor(request.backgroundColor());
         project = projects.saveAndFlush(project);
 
-        layerService.saveLayers(project, request.layers(), safeContents);
+        Map<Integer, UUID> layerIdsByPosition = layerService.saveLayers(project, request.layers(), safeContents);
         events.publishEvent(new ProjectSavedEvent(project.getId()));
-        return DtoMapper.toDto(project);
+        return DtoMapper.toDto(project, layerIdsByPosition);
     }
 
     @Transactional
@@ -104,9 +104,9 @@ public class ProjectService {
         project.touch();
         project = projects.saveAndFlush(project);
 
-        layerService.saveLayers(project, request.layers(), safeContents);
+        Map<Integer, UUID> layerIdsByPosition = layerService.saveLayers(project, request.layers(), safeContents);
         events.publishEvent(new ProjectSavedEvent(project.getId()));
-        return DtoMapper.toDto(project);
+        return DtoMapper.toDto(project, layerIdsByPosition);
     }
 
     @Transactional

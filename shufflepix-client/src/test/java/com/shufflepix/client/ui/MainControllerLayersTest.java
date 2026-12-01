@@ -6,6 +6,9 @@ import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.io.ImageFileService;
+import com.shufflepix.client.remote.RemoteImageProxy;
+import com.shufflepix.client.remote.ServerApiClient;
+import com.shufflepix.client.remote.ServerUnavailableException;
 import com.shufflepix.common.api.Limits;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
@@ -23,9 +26,11 @@ import javafx.scene.input.MouseEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -208,6 +213,43 @@ class MainControllerLayersTest {
             assertEquals(100.0, slider.getValue(), 1e-6);
             assertFalse(fixture.editor.getHistory().canUndo());
             assertFalse(project.isDirty());
+            return null;
+        });
+    }
+
+    @Test
+    void redrawRetriesFailedLayerWithoutChangingItsVisibility() throws Exception {
+        onFx(() -> {
+            Fixture fixture = createFixture();
+            Project project = Project.blank(16, 16, Color.WHITE);
+            byte[] png = new ImageFileService().encodePng(RasterImage.filled(16, 16, RED).getImage());
+            ServerApiClient api = new ServerApiClient() {
+                private boolean firstAttempt = true;
+
+                @Override
+                public byte[] getLayerContent(UUID layerId) {
+                    if (firstAttempt) {
+                        firstAttempt = false;
+                        throw new ServerUnavailableException(new IOException("Connection closed"));
+                    }
+                    return png;
+                }
+            };
+            UUID layerId = UUID.randomUUID();
+            Layer top = new Layer("Серверний шар", new RemoteImageProxy(layerId, 16, 16, api));
+            project.addLayer(1, top);
+            project.markClean();
+            fixture.editor.setProject(project);
+
+            CanvasView canvas = fixture.controller.getCanvasView();
+            assertEquals(1, fixture.errors.size());
+            assertEquals(Color.WHITE.toArgb(), snapshotCenterArgb(canvas));
+            assertTrue(top.isVisible());
+            assertFalse(project.isDirty());
+
+            canvas.redraw();
+            assertEquals(1, fixture.errors.size());
+            assertEquals(RED.toArgb(), snapshotCenterArgb(canvas));
             return null;
         });
     }

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class LayerService {
@@ -59,7 +60,8 @@ public class LayerService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void saveLayers(ProjectEntity project, List<SaveLayerRequest> requested, Map<String, byte[]> contentsMap) {
+    public Map<Integer, UUID> saveLayers(ProjectEntity project, List<SaveLayerRequest> requested,
+                                        Map<String, byte[]> contentsMap) {
         if (requested == null || requested.isEmpty()) {
             throw new InvalidRequestException("Проєкт повинен містити щонайменше один шар");
         }
@@ -165,6 +167,7 @@ public class LayerService {
 
         layers.flush();
         contents.flush();
+        return savedEntities.stream().collect(Collectors.toMap(LayerEntity::getPosition, LayerEntity::getId));
     }
 
     private Map<String, EffectTypeEntity> loadEffectTypes(Set<String> codes) {

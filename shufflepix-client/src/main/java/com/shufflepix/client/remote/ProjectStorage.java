@@ -14,11 +14,12 @@ import com.shufflepix.common.dto.SaveProjectRequest;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 public class ProjectStorage {
@@ -83,29 +84,26 @@ public class ProjectStorage {
         ProjectDto saved = isNewProject
                 ? api.createProject(request, pngParts)
                 : api.saveProject(serverId, request, pngParts);
-        if (saved == null || saved.id() == null) {
+        if (saved == null || saved.id() == null || (!isNewProject && !serverId.equals(saved.id()))) {
             throw new RemoteException(0, "BAD_RESPONSE", "Сервер повернув некоректні дані збереженого проєкту");
         }
 
-        List<LayerDto> savedLayers = api.getLayers(saved.id());
-        Map<Integer, UUID> idByPosition = new HashMap<>();
-        if (savedLayers != null) {
-            for (LayerDto dto : savedLayers) {
-                idByPosition.put(dto.position(), dto.id());
-            }
+        Map<Integer, UUID> idByPosition = saved.layerIdsByPosition();
+        if (idByPosition.size() != projectLayers.size()) {
+            throw new RemoteException(0, "BAD_RESPONSE", "Сервер повернув неповний список збережених шарів");
         }
-        List<UUID> assignedIds = new ArrayList<>(projectLayers.size());
+        Set<UUID> assignedIds = new HashSet<>();
         for (int pos = 0; pos < projectLayers.size(); pos++) {
-            Layer layer = projectLayers.get(pos);
-            UUID assignedId = idByPosition.getOrDefault(pos, layerRequests.get(pos).id());
-            if (assignedId == null) {
+            UUID assignedId = idByPosition.get(pos);
+            UUID previousId = layerRequests.get(pos).id();
+            if (assignedId == null || !assignedIds.add(assignedId)
+                    || (previousId != null && !previousId.equals(assignedId))) {
                 throw new RemoteException(0, "BAD_RESPONSE",
-                        "Сервер не повернув ідентифікатор збереженого шару «" + layer.getName() + "»");
+                        "Сервер повернув некоректний ідентифікатор шару «" + projectLayers.get(pos).getName() + "»");
             }
-            assignedIds.add(assignedId);
         }
         for (int pos = 0; pos < projectLayers.size(); pos++) {
-            projectLayers.get(pos).markSaved(assignedIds.get(pos));
+            projectLayers.get(pos).markSaved(idByPosition.get(pos));
         }
 
         project.setName(saved.name());

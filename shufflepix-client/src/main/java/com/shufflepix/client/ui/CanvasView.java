@@ -96,7 +96,6 @@ public class CanvasView extends StackPane {
                     gc.setGlobalAlpha(layer.getOpacity());
                     gc.drawImage(rendered, 0, 0);
                 } catch (RuntimeException ex) {
-                    layer.setVisible(false);
                     gc.setGlobalAlpha(1.0);
                     errorHandler.accept(ex);
                 }

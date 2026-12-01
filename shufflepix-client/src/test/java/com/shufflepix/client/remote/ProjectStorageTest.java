@@ -19,6 +19,7 @@ import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.style.Style;
 import com.shufflepix.client.io.ImageFileService;
 import com.shufflepix.common.api.ApiPaths;
+import com.shufflepix.common.api.Limits;
 import com.shufflepix.common.dto.EffectDto;
 import com.shufflepix.common.dto.ErrorResponse;
 import com.shufflepix.common.dto.LayerDto;
@@ -50,6 +51,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -98,7 +100,7 @@ class ProjectStorageTest {
         Project project = new Project(16, 12, CUSTOM_BG);
         project.setName("Пейзаж");
 
-        Layer bottom = new Layer("Фон", RasterImage.filled(16, 12, RED));
+        Layer bottom = new Layer("А".repeat(Limits.MAX_NAME_LENGTH), RasterImage.filled(16, 12, RED));
         bottom.applyEffect(NegativeEffect.CODE, Map.of());
         project.addLayer(0, bottom);
 
@@ -111,6 +113,7 @@ class ProjectStorageTest {
         hidden.setVisible(false);
         project.addLayer(2, hidden);
 
+        backend.disconnectLayerListing = true;
         // 1) Initial POST save uploads all 3 layers with raw base pixels (effects NOT baked into PNG)
         ProjectDto created = storage.save(project);
         assertNotNull(created.id());
@@ -145,6 +148,8 @@ class ProjectStorageTest {
         AddLayerCommand.duplicateActive(project).execute();
         Layer duplicated = project.getLayers().get(1);
         assertNull(duplicated.getServerId());
+        assertEquals(Limits.MAX_NAME_LENGTH, duplicated.getName().length());
+        assertTrue(duplicated.getName().endsWith(" (копія)"));
 
         // Save update (PUT): bottom (pos 0) must NOT re-upload PNG; duplicated (pos 1) & top (pos 2) MUST upload PNG
         ProjectDto updated = storage.save(project);
@@ -155,6 +160,7 @@ class ProjectStorageTest {
                 "Незмінений шар (layer-0) не повинен повторно передавати PNG");
 
         assertNotNull(duplicated.getServerId());
+        assertEquals(duplicated.getServerId(), updated.layerIdsByPosition().get(1));
         assertNotEquals(bottom.getServerId(), duplicated.getServerId());
         assertFalse(duplicated.isContentChanged());
         assertFalse(top.isContentChanged());
@@ -329,6 +335,7 @@ class ProjectStorageTest {
         final Map<UUID, byte[]> layerContents = new ConcurrentHashMap<>();
         final Map<UUID, AtomicInteger> contentDownloadCounts = new ConcurrentHashMap<>();
         volatile Set<String> lastUploadedPartNames = Set.of();
+        volatile boolean disconnectLayerListing;
 
         int downloadsFor(UUID layerId) {
             AtomicInteger counter = contentDownloadCounts.get(layerId);
@@ -360,6 +367,10 @@ class ProjectStorageTest {
             if (path.startsWith(prefix)) {
                 String rest = path.substring(prefix.length());
                 if (rest.endsWith("/layers") && "GET".equals(method)) {
+                    if (disconnectLayerListing) {
+                        exchange.close();
+                        return;
+                    }
                     UUID projectId = UUID.fromString(rest.substring(0, rest.length() - "/layers".length()));
                     List<LayerDto> list = projectLayers.get(projectId);
                     if (list == null) {
@@ -453,7 +464,8 @@ class ProjectStorageTest {
             savedLayers.sort(Comparator.comparingInt(LayerDto::position));
 
             ProjectDto saved = new ProjectDto(projectId, req.name().strip(), req.width(), req.height(),
-                    req.backgroundColor(), newVersion, createdAt, now);
+                    req.backgroundColor(), newVersion, createdAt, now,
+                    savedLayers.stream().collect(Collectors.toMap(LayerDto::position, LayerDto::id)));
             projects.put(projectId, saved);
             projectLayers.put(projectId, savedLayers);
             respondJson(exchange, existingId == null ? 201 : 200, saved);

@@ -4,6 +4,7 @@ import com.shufflepix.client.core.effect.Effect;
 import com.shufflepix.client.core.image.LayerImage;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.style.Color;
+import com.shufflepix.common.api.Limits;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,6 +13,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public class Layer {
+    private static final String COPY_SUFFIX = " (копія)";
+
     private UUID serverId;
     private String name;
     private boolean visible = true;
@@ -60,7 +63,15 @@ public class Layer {
     }
 
     public Layer copy() {
-        Layer copy = new Layer(name + " (копія)", RasterImage.of(content.getImage()));
+        String copyName = name + COPY_SUFFIX;
+        if (copyName.length() > Limits.MAX_NAME_LENGTH) {
+            int end = Limits.MAX_NAME_LENGTH - COPY_SUFFIX.length();
+            if (Character.isSurrogatePair(copyName.charAt(end - 1), copyName.charAt(end))) {
+                end--;
+            }
+            copyName = copyName.substring(0, end) + COPY_SUFFIX;
+        }
+        Layer copy = new Layer(copyName, RasterImage.of(content.getImage()));
         copy.visible = visible;
         copy.opacity = opacity;
         copy.effects.addAll(effects);

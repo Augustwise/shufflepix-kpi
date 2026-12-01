@@ -1,9 +1,16 @@
 package com.shufflepix.client.ui;
 
+import com.shufflepix.client.core.style.Color;
+import com.shufflepix.client.ui.dialog.NewImageDialog;
+import com.shufflepix.common.api.Limits;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.layout.GridPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +20,9 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DialogsTest {
     @BeforeAll
@@ -64,6 +73,48 @@ class DialogsTest {
             dialog.getEditor().setText("Нова назва");
             assertEquals("Нова назва", dialog.getResultConverter().call(buttons.get(0)));
             assertNull(dialog.getResultConverter().call(buttons.get(1)));
+            return null;
+        });
+    }
+
+    @Test
+    void newImageDialogHighlightsInvalidDimensionsAndUsesCorrectedInput() throws Exception {
+        onFx(() -> {
+            NewImageDialog dialog = new NewImageDialog(null);
+            GridPane grid = (GridPane) dialog.getDialogPane().getContent();
+            Spinner<?> width = (Spinner<?>) grid.getChildren().get(1);
+            Spinner<?> height = (Spinner<?>) grid.getChildren().get(3);
+            Label hint = (Label) grid.getChildren().getLast();
+            ButtonType createType = dialog.getDialogPane().getButtonTypes().getFirst();
+            Button create = (Button) dialog.getDialogPane().lookupButton(createType);
+
+            dialog.show();
+            try {
+                assertFalse(hint.isVisible());
+                for (String invalid : List.of("", "0", "-1", "1.5", "abc", String.valueOf(Limits.MAX_CANVAS_SIZE + 1))) {
+                    width.getEditor().setText(invalid);
+                    width.commitValue();
+                    create.fire();
+                    assertTrue(dialog.isShowing());
+                    assertEquals(invalid, width.getEditor().getText());
+                    assertFalse(width.getStyle().isEmpty());
+                    assertTrue(height.getStyle().isEmpty());
+                    assertTrue(hint.isVisible());
+                }
+
+                height.getEditor().setText("0");
+                width.getEditor().setText(String.valueOf(Limits.MAX_CANVAS_SIZE));
+                assertTrue(width.getStyle().isEmpty());
+                assertFalse(height.getStyle().isEmpty());
+                assertTrue(hint.isVisible());
+                height.getEditor().setText("1");
+                assertFalse(hint.isVisible());
+                create.fire();
+                assertFalse(dialog.isShowing());
+                assertEquals(new NewImageDialog.Result(Limits.MAX_CANVAS_SIZE, 1, Color.WHITE), dialog.getResult());
+            } finally {
+                dialog.close();
+            }
             return null;
         });
     }

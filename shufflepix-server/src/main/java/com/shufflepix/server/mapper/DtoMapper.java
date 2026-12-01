@@ -8,6 +8,9 @@ import com.shufflepix.server.domain.LayerEffectEntity;
 import com.shufflepix.server.domain.LayerEntity;
 import com.shufflepix.server.domain.ProjectEntity;
 
+import java.util.Map;
+import java.util.UUID;
+
 public final class DtoMapper {
     private DtoMapper() {
     }
@@ -17,8 +20,12 @@ public final class DtoMapper {
     }
 
     public static ProjectDto toDto(ProjectEntity p) {
+        return toDto(p, Map.of());
+    }
+
+    public static ProjectDto toDto(ProjectEntity p, Map<Integer, UUID> layerIdsByPosition) {
         return new ProjectDto(p.getId(), p.getName(), p.getWidth(), p.getHeight(),
-                p.getBackgroundColor(), p.getVersion(), p.getCreatedAt(), p.getUpdatedAt());
+                p.getBackgroundColor(), p.getVersion(), p.getCreatedAt(), p.getUpdatedAt(), layerIdsByPosition);
     }
 
     public static LayerDto toDto(LayerEntity l) {

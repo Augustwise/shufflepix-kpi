@@ -45,6 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -624,7 +625,8 @@ class ProjectCatalogDialogTest {
             savedLayers.sort(Comparator.comparingInt(LayerDto::position));
 
             ProjectDto dto = new ProjectDto(id, trimmed, req.width(), req.height(),
-                    req.backgroundColor(), version, createdAt, now);
+                    req.backgroundColor(), version, createdAt, now,
+                    savedLayers.stream().collect(Collectors.toMap(LayerDto::position, LayerDto::id)));
             projects.put(id, dto);
             layers.put(id, savedLayers);
             return dto;
