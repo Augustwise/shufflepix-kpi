@@ -128,7 +128,7 @@ public class MainController {
     private Consumer<String> errorReporter = message -> Dialogs.error(stage, message);
     private Consumer<String> warningReporter = message -> Dialogs.warning(stage, message);
     private Function<String, Optional<String>> projectNamePrompter = initialValue ->
-            Dialogs.promptText(stage, "Зберегти на сервері", "Назва проєкту:", initialValue, "Зберегти");
+            Dialogs.projectSaveDialog(stage, initialValue).showAndWait();
 
     public MainController(Editor editor, ImageFileService files, ProjectStorage storage) {
         this.editor = editor;
@@ -263,7 +263,7 @@ public class MainController {
                     ? Color.TRANSPARENT
                     : ImageFileService.opaqueBackground(project.getBackgroundColor());
             files.write(compositor.compose(project, background), target, background);
-            setStatus("Збережено " + target.path().getFileName());
+            setStatus("Зображення «" + target.path().getFileName() + "» експортовано");
             return true;
         } catch (OutOfMemoryError e) {
             showErrorMessage("Недостатньо оперативної пам'яті для виконання операції.");
@@ -342,10 +342,10 @@ public class MainController {
                 return saveNewProjectFlow(project, project.getName());
             }
             storage.save(project);
-            setStatus("Проєкт «" + project.getName() + "» збережено на сервері");
+            setStatus("Проєкт «" + project.getName() + "» збережено");
             return true;
         } catch (ServerUnavailableException e) {
-            return offerExportOnServerUnavailable(e);
+            return offerExportOnServerUnavailable();
         } catch (RemoteException e) {
             if (e.isVersionConflict()) {
                 if (Dialogs.confirm(stage, e.getMessage() + "\n\nЗберегти вашу версію як новий проєкт?")) {
@@ -354,7 +354,7 @@ public class MainController {
             } else if (e.isNotFound()) {
                 project.detachFromServer();
                 project.markDirty();
-                if (Dialogs.confirm(stage, "Цей проєкт було видалено із сервера.\nЗберегти його як новий проєкт?")) {
+                if (Dialogs.confirm(stage, "Цей проєкт було видалено.\nЗберегти його як новий проєкт?")) {
                     return saveNewProjectFlow(project, project.getName());
                 }
             } else {
@@ -378,10 +378,10 @@ public class MainController {
             candidate = entered.get();
             try {
                 storage.saveAsNew(project, candidate);
-                setStatus("Проєкт «" + project.getName() + "» збережено на сервері");
+                setStatus("Проєкт «" + project.getName() + "» збережено");
                 return true;
             } catch (ServerUnavailableException e) {
-                return offerExportOnServerUnavailable(e);
+                return offerExportOnServerUnavailable();
             } catch (RuntimeException e) {
                 if (e instanceof RemoteException remote && remote.isNameConflict()) {
                     Dialogs.error(stage, e.getMessage());
@@ -414,8 +414,9 @@ public class MainController {
         }
     }
 
-    private boolean offerExportOnServerUnavailable(ServerUnavailableException e) {
-        return Dialogs.confirm(stage, e.getMessage() + "\n\nЕкспортувати зображення в локальний файл?")
+    private boolean offerExportOnServerUnavailable() {
+        return Dialogs.confirm(stage, "Не вдалося зберегти проєкт. Перевірте з’єднання та спробуйте ще раз."
+                + "\n\nЕкспортувати зображення у файл?")
                 && exportImage();
     }
 
@@ -454,7 +455,7 @@ public class MainController {
             } catch (RemoteException e) {
                 if (e.isNotFound()) {
                     onServerProjectDeleted(projectId);
-                    Dialogs.warning(stage, "Проєкт не знайдено на сервері. Каталог буде оновлено.");
+                    Dialogs.warning(stage, "Проєкт не знайдено. Список проєктів буде оновлено.");
                     continue;
                 }
                 showError(e);
@@ -519,7 +520,7 @@ public class MainController {
             current.detachFromServer();
             current.markDirty();
             if (statusLabel != null) {
-                setStatus("Проєкт «" + current.getName() + "» видалено із сервера; він залишається відкритим локально");
+                setStatus("Проєкт «" + current.getName() + "» видалено. Він залишається відкритим у редакторі");
             }
             if (layerList != null) {
                 refresh();
@@ -845,9 +846,7 @@ public class MainController {
 
     private void showError(RuntimeException e) {
         String message;
-        if (e instanceof ServerUnavailableException) {
-            message = e.getMessage() + "\nЗображення можна експортувати в локальний файл.";
-        } else if (e instanceof RemoteException || e instanceof ImageFileException) {
+        if (e instanceof ServerUnavailableException || e instanceof RemoteException || e instanceof ImageFileException) {
             message = e.getMessage();
         } else if (e instanceof UnsupportedOperationException) {
             message = "Ще не реалізовано: " + e.getMessage();

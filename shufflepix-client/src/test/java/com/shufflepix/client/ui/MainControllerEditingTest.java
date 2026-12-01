@@ -205,12 +205,12 @@ class MainControllerEditingTest {
                 assertTrue(controller.confirmLeavingProject());
                 assertTrue(project.isDirty());
 
-                choose(fixture.stage(), "Зберегти на сервері");
+                choose(fixture.stage(), "Зберегти проєкт");
                 assertFalse(controller.confirmLeavingProject());
                 assertEquals(1, errors.size());
                 assertTrue(project.isDirty());
 
-                choose(fixture.stage(), "Зберегти на сервері");
+                choose(fixture.stage(), "Зберегти проєкт");
                 assertTrue(controller.confirmLeavingProject());
                 assertFalse(project.isDirty());
                 assertTrue(controller.confirmLeavingProject());

@@ -130,7 +130,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.mode = Objects.requireNonNull(mode, "mode");
         initOwner(owner);
-        setTitle(mode == Mode.OPEN ? "Відкрити проєкт із сервера" : "Керування проєктами");
+        setTitle(mode == Mode.OPEN ? "Відкрити проєкт" : "Керування проєктами");
         setResizable(true);
 
         list.setPrefSize(560, 400);
@@ -293,7 +293,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
         }
         UUID targetId = selected.id();
         if (!interactions.confirmDelete(dialogWindow(),
-                "Видалити проєкт «" + selected.name() + "» із сервера?\nЦю дію неможливо скасувати.")) {
+                "Видалити проєкт «" + selected.name() + "»?\nЦю дію неможливо скасувати.")) {
             return;
         }
         try {

@@ -52,10 +52,11 @@ class DialogsTest {
     }
 
     @Test
-    void textInputDialogUsesUkrainianButtonsAndConvertsResults() throws Exception {
+    void projectSaveDialogExplainsLayerPreservationAndConvertsResults() throws Exception {
         onFx(() -> {
-            TextInputDialog dialog = Dialogs.textInputDialog(
-                    null, "Зберегти на сервері", "Назва проєкту:", "Ілюстрація", "Зберегти");
+            TextInputDialog dialog = Dialogs.projectSaveDialog(null, "Ілюстрація");
+            assertEquals("Зберегти проєкт", dialog.getTitle());
+            assertEquals("Шари збережуться, і ви зможете продовжити редагування пізніше.", dialog.getHeaderText());
             List<ButtonType> buttons = dialog.getDialogPane().getButtonTypes();
             assertEquals(List.of("Зберегти", "Скасувати"),
                     buttons.stream().map(ButtonType::getText).toList());

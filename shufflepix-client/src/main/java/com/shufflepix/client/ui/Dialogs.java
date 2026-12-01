@@ -62,9 +62,15 @@ public final class Dialogs {
         return dialog;
     }
 
+    static TextInputDialog projectSaveDialog(Window owner, String initialValue) {
+        TextInputDialog dialog = textInputDialog(owner, "Зберегти проєкт", "Назва проєкту:", initialValue, "Зберегти");
+        dialog.setHeaderText("Шари збережуться, і ви зможете продовжити редагування пізніше.");
+        return dialog;
+    }
+
     public static UnsavedChanges confirmUnsavedChanges(Window owner) {
-        ButtonType save = new ButtonType("Зберегти на сервері", ButtonBar.ButtonData.OK_DONE);
-        ButtonType export = new ButtonType("Експортувати у файл", ButtonBar.ButtonData.OTHER);
+        ButtonType save = new ButtonType("Зберегти проєкт", ButtonBar.ButtonData.OK_DONE);
+        ButtonType export = new ButtonType("Експортувати зображення…", ButtonBar.ButtonData.OTHER);
         ButtonType discard = new ButtonType("Відмовитися від змін", ButtonBar.ButtonData.NO);
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
                 "Поточний проєкт містить незбережені зміни.", save, export, discard, CANCEL);

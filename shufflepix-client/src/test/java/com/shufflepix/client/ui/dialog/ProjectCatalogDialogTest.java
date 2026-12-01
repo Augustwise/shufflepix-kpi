@@ -380,7 +380,7 @@ class ProjectCatalogDialogTest {
                 boolean loaded = MainController.loadCatalogWithRetry(
                         dialog,
                         message -> {
-                            assertTrue(message.contains("Сервер недоступний"));
+                            assertTrue(message.contains("Перевірте з’єднання та спробуйте ще раз"));
                             retryPrompts.incrementAndGet();
                             return true;
                         },
