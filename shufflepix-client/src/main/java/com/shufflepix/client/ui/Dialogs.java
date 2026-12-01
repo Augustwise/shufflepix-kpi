@@ -3,6 +3,7 @@ package com.shufflepix.client.ui;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.TextInputDialog;
 import javafx.stage.Window;
 
 import java.util.Optional;
@@ -11,6 +12,11 @@ public final class Dialogs {
     public enum UnsavedChanges {
         SAVE_TO_SERVER, EXPORT, DISCARD, CANCEL
     }
+
+    static final ButtonType YES = new ButtonType("Так", ButtonBar.ButtonData.YES);
+    static final ButtonType NO = new ButtonType("Ні", ButtonBar.ButtonData.NO);
+    static final ButtonType OK = new ButtonType("Гаразд", ButtonBar.ButtonData.OK_DONE);
+    static final ButtonType CANCEL = new ButtonType("Скасувати", ButtonBar.ButtonData.CANCEL_CLOSE);
 
     private Dialogs() {
     }
@@ -28,25 +34,44 @@ public final class Dialogs {
     }
 
     public static boolean confirm(Window owner, String message) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.YES, ButtonType.NO);
-        alert.initOwner(owner);
-        alert.setTitle("Підтвердження");
-        alert.setHeaderText(null);
+        Alert alert = confirmAlert(owner, message);
         Optional<ButtonType> answer = alert.showAndWait();
-        return answer.isPresent() && answer.get() == ButtonType.YES;
+        return answer.isPresent() && answer.get() == YES;
+    }
+
+    public static Optional<String> promptText(Window owner,
+                                              String title,
+                                              String contentText,
+                                              String initialValue,
+                                              String confirmLabel) {
+        return textInputDialog(owner, title, contentText, initialValue, confirmLabel).showAndWait();
+    }
+
+    public static TextInputDialog textInputDialog(Window owner,
+                                                  String title,
+                                                  String contentText,
+                                                  String initialValue,
+                                                  String confirmLabel) {
+        TextInputDialog dialog = new TextInputDialog(initialValue);
+        dialog.initOwner(owner);
+        dialog.setTitle(title);
+        dialog.setHeaderText(null);
+        dialog.setContentText(contentText);
+        ButtonType confirm = new ButtonType(confirmLabel, ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().setAll(confirm, CANCEL);
+        return dialog;
     }
 
     public static UnsavedChanges confirmUnsavedChanges(Window owner) {
         ButtonType save = new ButtonType("Зберегти на сервері", ButtonBar.ButtonData.OK_DONE);
         ButtonType export = new ButtonType("Експортувати у файл", ButtonBar.ButtonData.OTHER);
         ButtonType discard = new ButtonType("Відмовитися від змін", ButtonBar.ButtonData.NO);
-        ButtonType cancel = new ButtonType("Скасувати", ButtonBar.ButtonData.CANCEL_CLOSE);
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
-                "Поточний проєкт містить незбережені зміни.", save, export, discard, cancel);
+                "Поточний проєкт містить незбережені зміни.", save, export, discard, CANCEL);
         alert.initOwner(owner);
         alert.setTitle("Незбережені зміни");
         alert.setHeaderText(null);
-        ButtonType answer = alert.showAndWait().orElse(cancel);
+        ButtonType answer = alert.showAndWait().orElse(CANCEL);
         if (answer == save) {
             return UnsavedChanges.SAVE_TO_SERVER;
         }
@@ -61,8 +86,7 @@ public final class Dialogs {
 
     public static boolean retry(Window owner, String message) {
         ButtonType retry = new ButtonType("Повторити спробу", ButtonBar.ButtonData.OK_DONE);
-        ButtonType cancel = new ButtonType("Скасувати", ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.ERROR, message, retry, cancel);
+        Alert alert = new Alert(Alert.AlertType.ERROR, message, retry, CANCEL);
         alert.initOwner(owner);
         alert.setTitle("Помилка з'єднання");
         alert.setHeaderText(null);
@@ -70,11 +94,23 @@ public final class Dialogs {
         return answer.isPresent() && answer.get() == retry;
     }
 
-    private static void show(Window owner, Alert.AlertType type, String title, String message) {
-        Alert alert = new Alert(type, message, ButtonType.OK);
+    static Alert confirmAlert(Window owner, String message) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, YES, NO);
+        alert.initOwner(owner);
+        alert.setTitle("Підтвердження");
+        alert.setHeaderText(null);
+        return alert;
+    }
+
+    static Alert messageAlert(Window owner, Alert.AlertType type, String title, String message) {
+        Alert alert = new Alert(type, message, OK);
         alert.initOwner(owner);
         alert.setTitle(title);
         alert.setHeaderText(null);
-        alert.showAndWait();
+        return alert;
+    }
+
+    private static void show(Window owner, Alert.AlertType type, String title, String message) {
+        messageAlert(owner, type, title, message).showAndWait();
     }
 }

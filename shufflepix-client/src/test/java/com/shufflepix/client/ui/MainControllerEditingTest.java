@@ -3,39 +3,54 @@ package com.shufflepix.client.ui;
 import com.shufflepix.client.config.ClientConfig;
 import com.shufflepix.client.core.Editor;
 import com.shufflepix.client.core.model.Project;
+import com.shufflepix.client.core.style.Color;
+import com.shufflepix.client.core.tool.ShapeTool;
 import com.shufflepix.client.io.ImageFileService;
+import com.shufflepix.client.io.ImageFormat;
 import com.shufflepix.client.remote.ProjectStorage;
 import com.shufflepix.client.remote.RemoteException;
 import com.shufflepix.client.remote.RestClient;
 import com.shufflepix.client.remote.ServerApiClient;
+import com.shufflepix.common.api.Limits;
 import com.shufflepix.common.dto.ProjectDto;
 import javafx.application.Platform;
+import javafx.event.EventType;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Point2D;
 import javafx.geometry.Point3D;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.image.PixelReader;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,7 +85,7 @@ class MainControllerEditingTest {
                 CanvasView view = fixture.controller().getCanvasView();
                 view.setZoom(2.0);
                 fixture.stage().getScene().getRoot().layout();
-                Canvas canvas = (Canvas) view.getImageCanvas().getParent().getChildrenUnmodifiable().getLast();
+                Canvas canvas = view.getImageCanvas();
 
                 press(canvas, 60, 40);
                 TextField input = textInput(view);
@@ -112,6 +127,45 @@ class MainControllerEditingTest {
                 assertTrue(editor.getHistory().canUndo());
                 editor.undo();
                 assertFalse(editor.getHistory().canUndo());
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void rectanglePreviewStaysSharpAtHighZoomAndCommitsOnRelease() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                editor.setTool(ShapeTool.rectangle());
+                CanvasView view = fixture.controller().getCanvasView();
+                view.setZoom(7.45);
+                fixture.stage().getScene().getRoot().layout();
+                Canvas canvas = view.getImageCanvas();
+                Parent drawing = canvas.getParent();
+                SnapshotParameters snapshot = new SnapshotParameters();
+                snapshot.setViewport(new Rectangle2D(100, 64, 20, 16));
+
+                press(canvas, 10.25, 10.25);
+                mouse(canvas, MouseEvent.MOUSE_DRAGGED, 25.75, 25.75);
+
+                // The top edge starts at (10.25 - 1) * 7.45 screen pixels.
+                PixelReader preview = drawing.snapshot(snapshot, null).getPixelReader();
+                assertEquals(Color.WHITE.toArgb(), preview.getArgb(10, 2));
+                assertEquals(Color.BLACK.toArgb(), preview.getArgb(10, 7));
+                assertFalse(editor.getProject().isDirty());
+                assertFalse(editor.getHistory().canUndo());
+
+                mouse(canvas, MouseEvent.MOUSE_RELEASED, 28.25, 28.25);
+
+                PixelReader layer = editor.getProject().getActiveLayer().getContent().getImage().getPixelReader();
+                assertEquals(Color.BLACK.toArgb(), layer.getArgb(16, 28));
+                assertTrue(editor.getHistory().canUndo());
+                editor.undo();
+                assertEquals(Color.WHITE.toArgb(), drawing.snapshot(snapshot, null).getPixelReader().getArgb(10, 7));
             } finally {
                 fixture.stage().hide();
             }
@@ -167,6 +221,99 @@ class MainControllerEditingTest {
         });
     }
 
+    @Test
+    void newImageResetsBothCanvasZoomAndStatusBarLabel() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MainController controller = fixture.controller();
+                controller.setZoom(2.0);
+                assertEquals(2.0, controller.getCanvasView().getZoom(), 1e-6);
+                assertEquals("200 %", controller.getZoomLabel().getText());
+
+                choose(fixture.stage(), "Створити");
+                controller.onNewImage();
+
+                assertEquals(1.0, controller.getCanvasView().getZoom(), 1e-6);
+                assertEquals("100 %", controller.getZoomLabel().getText());
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void resolveExportPathAppendsFilterExtensionWhenFileNameContainsDotWithoutSupportedExtension() {
+        FileChooser.ExtensionFilter png = new FileChooser.ExtensionFilter(ImageFormat.PNG.getDisplayName(), "*.png");
+        FileChooser.ExtensionFilter jpg = new FileChooser.ExtensionFilter(ImageFormat.JPG.getDisplayName(), "*.jpg", "*.jpeg");
+        FileChooser.ExtensionFilter bmp = new FileChooser.ExtensionFilter(ImageFormat.BMP.getDisplayName(), "*.bmp");
+
+        assertEquals(Path.of("Ілюстрація 1.2.png"),
+                MainController.resolveExportPath(Path.of("Ілюстрація 1.2"), png));
+        assertEquals(Path.of("Ілюстрація 1.2.jpg"),
+                MainController.resolveExportPath(Path.of("Ілюстрація 1.2"), jpg));
+        assertEquals(Path.of("Ілюстрація 1.2.bmp"),
+                MainController.resolveExportPath(Path.of("Ілюстрація 1.2"), bmp));
+        assertEquals(Path.of("Ілюстрація 1.2.png"),
+                MainController.resolveExportPath(Path.of("Ілюстрація 1.2"), null));
+        assertEquals(Path.of("Ілюстрація 1.2.png"),
+                MainController.resolveExportPath(Path.of("Ілюстрація 1.2.png"), jpg));
+        assertEquals(Path.of("photo.JPEG"),
+                MainController.resolveExportPath(Path.of("photo.JPEG"), png));
+        assertEquals(Path.of("image.bmp"),
+                MainController.resolveExportPath(Path.of("image"), bmp));
+    }
+
+    @Test
+    void firstServerSaveValidatesProjectNameLengthLocallyBeforeUploadingLayers() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            ImageFileService files = new ImageFileService();
+            AtomicInteger uploadAttempts = new AtomicInteger();
+            List<String> warnings = new ArrayList<>();
+            List<String> seenDefaults = new ArrayList<>();
+            String tooLong = "А".repeat(Limits.MAX_NAME_LENGTH + 1);
+            String validName = "Ілюстрація 1.2";
+
+            ProjectStorage storage = new ProjectStorage(new ServerApiClient(new RestClient(ClientConfig.load())), files) {
+                @Override
+                public ProjectDto saveAsNew(Project current, String name) {
+                    uploadAttempts.incrementAndGet();
+                    assertEquals(validName, name);
+                    UUID id = UUID.randomUUID();
+                    current.setName(name);
+                    current.markSaved(id, 0L);
+                    return new ProjectDto(id, name, current.getWidth(), current.getHeight(),
+                            current.getBackgroundColor().toHex(), 0L, null, null);
+                }
+            };
+
+            Fixture fixture = openEditor(editor, files, storage);
+            try {
+                MainController controller = fixture.controller();
+                controller.setWarningReporter(warnings::add);
+                Deque<String> inputs = new ArrayDeque<>(List.of("   ", tooLong, validName));
+                controller.setProjectNamePrompter(initial -> {
+                    seenDefaults.add(initial);
+                    return Optional.ofNullable(inputs.pollFirst());
+                });
+
+                assertTrue(controller.saveToServer());
+                assertEquals(1, uploadAttempts.get());
+                assertEquals(2, warnings.size());
+                assertTrue(warnings.get(0).contains("порожньою"));
+                assertTrue(warnings.get(1).contains(String.valueOf(Limits.MAX_NAME_LENGTH)));
+                assertEquals(List.of(Project.DEFAULT_NAME, Project.DEFAULT_NAME, tooLong), seenDefaults);
+                assertEquals(validName, editor.getProject().getName());
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
     private static Fixture openEditor(Editor editor, ImageFileService files, ProjectStorage storage) throws Exception {
         FXMLLoader loader = new FXMLLoader(MainController.class.getResource("main-view.fxml"));
         loader.setControllerFactory(type -> new MainController(editor, files, storage));
@@ -196,9 +343,14 @@ class MainControllerEditingTest {
     }
 
     private static void press(Node node, double x, double y) {
+        mouse(node, MouseEvent.MOUSE_PRESSED, x, y);
+    }
+
+    private static void mouse(Node node, EventType<MouseEvent> type, double x, double y) {
         Point2D point = node.localToScene(x, y);
-        node.fireEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, point.getX(), point.getY(), 0, 0,
-                MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false, false, true,
+        node.fireEvent(new MouseEvent(type, point.getX(), point.getY(), 0, 0,
+                MouseButton.PRIMARY, 1, false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
+                false, false, false, false, type == MouseEvent.MOUSE_PRESSED,
                 new PickResult(node, new Point3D(x, y, 0), 1)));
     }
 

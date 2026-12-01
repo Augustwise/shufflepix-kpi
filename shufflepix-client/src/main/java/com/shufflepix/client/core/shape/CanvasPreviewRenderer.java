@@ -1,71 +1,82 @@
 package com.shufflepix.client.core.shape;
 
 import com.shufflepix.client.core.style.Style;
-import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.Group;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Ellipse;
+import javafx.scene.shape.Line;
+import javafx.scene.shape.Polyline;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.Shape;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 public class CanvasPreviewRenderer implements ShapeRenderer {
-    private final GraphicsContext gc;
+    private final Group overlay;
 
-    public CanvasPreviewRenderer(GraphicsContext gc) {
-        this.gc = gc;
+    public CanvasPreviewRenderer(Group overlay) {
+        this.overlay = overlay;
     }
 
     public void clear() {
-        gc.clearRect(0, 0, gc.getCanvas().getWidth(), gc.getCanvas().getHeight());
+        overlay.getChildren().clear();
     }
 
     @Override
     public void drawLine(double x1, double y1, double x2, double y2, Style style) {
-        applyStroke(style);
-        gc.strokeLine(x1, y1, x2, y2);
+        addShape(new Line(x1, y1, x2, y2), null, style.strokeColor().toFx(), style.lineWidth());
     }
 
     @Override
     public void drawRectangle(double x, double y, double width, double height, Style style) {
-        if (style.isFilled()) {
-            gc.setFill(style.fillColor().toFx());
-            gc.fillRect(x, y, width, height);
-        }
-        applyStroke(style);
-        gc.strokeRect(x, y, width, height);
+        addFilledShape(new Rectangle(x, y, width, height), style);
     }
 
     @Override
     public void drawEllipse(double x, double y, double width, double height, Style style) {
-        if (style.isFilled()) {
-            gc.setFill(style.fillColor().toFx());
-            gc.fillOval(x, y, width, height);
-        }
-        applyStroke(style);
-        gc.strokeOval(x, y, width, height);
+        double radiusX = width / 2;
+        double radiusY = height / 2;
+        addFilledShape(new Ellipse(x + radiusX, y + radiusY, radiusX, radiusY), style);
     }
 
     @Override
     public void drawPolyline(double[] xs, double[] ys, Style style) {
-        applyStroke(style);
-        gc.strokePolyline(xs, ys, xs.length);
+        addShape(polyline(xs, ys), null, style.strokeColor().toFx(), style.lineWidth());
     }
 
     @Override
     public void drawText(double x, double y, String text, Style style) {
-        gc.setFont(Font.font(style.fontFamily(), style.fontSize()));
-        gc.setFill(style.strokeColor().toFx());
-        gc.fillText(text, x, y);
+        Text label = new Text(x, y, text);
+        label.setFont(Font.font(style.fontFamily(), style.fontSize()));
+        label.setFill(style.strokeColor().toFx());
+        overlay.getChildren().add(label);
     }
 
     @Override
     public void erasePolyline(double[] xs, double[] ys, double width) {
-        gc.setStroke(javafx.scene.paint.Color.rgb(128, 128, 128, 0.5));
-        gc.setLineWidth(width);
-        gc.setLineCap(StrokeLineCap.ROUND);
-        gc.strokePolyline(xs, ys, xs.length);
+        addShape(polyline(xs, ys), null, Color.rgb(128, 128, 128, 0.5), width);
     }
 
-    private void applyStroke(Style style) {
-        gc.setStroke(style.strokeColor().toFx());
-        gc.setLineWidth(style.lineWidth());
-        gc.setLineCap(StrokeLineCap.ROUND);
+    private void addFilledShape(Shape shape, Style style) {
+        Color fill = style.isFilled() ? style.fillColor().toFx() : null;
+        addShape(shape, fill, style.strokeColor().toFx(), style.lineWidth());
+    }
+
+    private void addShape(Shape shape, Color fill, Color stroke, double width) {
+        shape.setFill(fill);
+        shape.setStroke(stroke);
+        shape.setStrokeWidth(width);
+        shape.setStrokeLineCap(StrokeLineCap.ROUND);
+        overlay.getChildren().add(shape);
+    }
+
+    private static Polyline polyline(double[] xs, double[] ys) {
+        double[] points = new double[xs.length * 2];
+        for (int i = 0; i < xs.length; i++) {
+            points[2 * i] = xs[i];
+            points[2 * i + 1] = ys[i];
+        }
+        return new Polyline(points);
     }
 }

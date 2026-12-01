@@ -49,7 +49,6 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
@@ -80,6 +79,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 public class MainController {
@@ -127,6 +127,8 @@ public class MainController {
     private Layer draggedLayer;
     private Consumer<String> errorReporter = message -> Dialogs.error(stage, message);
     private Consumer<String> warningReporter = message -> Dialogs.warning(stage, message);
+    private Function<String, Optional<String>> projectNamePrompter = initialValue ->
+            Dialogs.promptText(stage, "Зберегти на сервері", "Назва проєкту:", initialValue, "Зберегти");
 
     public MainController(Editor editor, ImageFileService files, ProjectStorage storage) {
         this.editor = editor;
@@ -195,13 +197,13 @@ public class MainController {
     }
 
     @FXML
-    private void onNewImage() {
+    void onNewImage() {
         if (!confirmLeavingProject()) {
             return;
         }
         new NewImageDialog(stage).showAndWait().ifPresent(r -> {
             editor.setProject(Project.blank(r.width(), r.height(), r.background()));
-            canvasView.setZoom(1.0);
+            setZoom(1.0);
             refresh();
         });
     }
@@ -333,7 +335,7 @@ public class MainController {
         saveToServer();
     }
 
-    private boolean saveToServer() {
+    boolean saveToServer() {
         Project project = editor.getProject();
         try {
             if (project.getServerId() == null) {
@@ -392,19 +394,20 @@ public class MainController {
     }
 
     private Optional<String> promptProjectName(String initialValue) {
+        String candidate = initialValue;
         while (true) {
-            TextInputDialog nameDialog = new TextInputDialog(initialValue);
-            nameDialog.initOwner(stage);
-            nameDialog.setTitle("Зберегти на сервері");
-            nameDialog.setHeaderText(null);
-            nameDialog.setContentText("Назва проєкту:");
-            var result = nameDialog.showAndWait();
+            var result = projectNamePrompter.apply(candidate);
             if (result.isEmpty()) {
                 return Optional.empty();
             }
             String trimmed = result.get().strip();
             if (trimmed.isEmpty()) {
-                Dialogs.warning(stage, "Назва проєкту не може бути порожньою.");
+                warningReporter.accept("Назва проєкту не може бути порожньою.");
+                continue;
+            }
+            if (trimmed.length() > Limits.MAX_NAME_LENGTH) {
+                candidate = trimmed;
+                warningReporter.accept("Назва проєкту не може бути довшою за " + Limits.MAX_NAME_LENGTH + " символів.");
                 continue;
             }
             return Optional.of(trimmed);
@@ -816,9 +819,11 @@ public class MainController {
         }
     }
 
-    private void setZoom(double zoom) {
+    void setZoom(double zoom) {
         canvasView.setZoom(zoom);
-        zoomLabel.setText(Math.round(canvasView.getZoom() * 100) + " %");
+        if (zoomLabel != null) {
+            zoomLabel.setText(Math.round(canvasView.getZoom() * 100) + " %");
+        }
     }
 
     private void setStatus(String text) {
@@ -862,6 +867,14 @@ public class MainController {
 
     void setWarningReporter(Consumer<String> warningReporter) {
         this.warningReporter = Objects.requireNonNull(warningReporter, "warningReporter");
+    }
+
+    void setProjectNamePrompter(Function<String, Optional<String>> projectNamePrompter) {
+        this.projectNamePrompter = Objects.requireNonNull(projectNamePrompter, "projectNamePrompter");
+    }
+
+    Label getZoomLabel() {
+        return zoomLabel;
     }
 
     ListView<Layer> getLayerList() {
@@ -971,15 +984,15 @@ public class MainController {
                 format.getExtensions().stream().map(ext -> "*." + ext).toList());
     }
 
-    private static Path resolveExportPath(Path path, FileChooser.ExtensionFilter selectedFilter) {
+    static Path resolveExportPath(Path path, FileChooser.ExtensionFilter selectedFilter) {
         Path fileNamePath = path.getFileName();
         if (fileNamePath == null) {
             return path;
         }
-        String fileName = fileNamePath.toString();
-        if (fileName.contains(".")) {
+        if (ImageFormat.fromPath(path).isPresent()) {
             return path;
         }
+        String fileName = fileNamePath.toString();
         ImageFormat format = formatFromFilter(selectedFilter);
         return path.resolveSibling(fileName + "." + format.getExtensions().get(0));
     }

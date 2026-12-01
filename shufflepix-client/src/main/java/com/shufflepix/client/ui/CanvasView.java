@@ -24,6 +24,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.ImagePattern;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Scale;
 
 import java.util.function.Consumer;
@@ -37,9 +38,7 @@ public class CanvasView extends StackPane {
     private final Editor editor;
     private final ScrollPane scrollPane;
     private final Canvas imageCanvas = new Canvas();
-    private final Canvas previewCanvas = new Canvas();
     private final Scale scale = new Scale(1, 1);
-    private final Group group = new Group(imageCanvas, previewCanvas);
     private final EventHandler<MouseEvent> outsideTextPress = this::onScenePressed;
     private Consumer<RuntimeException> errorHandler = e -> { throw e; };
     private Runnable onHiddenLayer = () -> { };
@@ -50,9 +49,16 @@ public class CanvasView extends StackPane {
     public CanvasView(Editor editor, ScrollPane scrollPane) {
         this.editor = editor;
         this.scrollPane = scrollPane;
+        Group previewOverlay = new Group();
+        previewOverlay.setMouseTransparent(true);
+        Rectangle previewClip = new Rectangle();
+        previewClip.widthProperty().bind(imageCanvas.widthProperty());
+        previewClip.heightProperty().bind(imageCanvas.heightProperty());
+        previewOverlay.setClip(previewClip);
+        Group group = new Group(imageCanvas, previewOverlay);
         group.getTransforms().add(scale);
         getChildren().add(new Group(group));
-        editor.setPreview(new CanvasPreviewRenderer(previewCanvas.getGraphicsContext2D()));
+        editor.setPreview(new CanvasPreviewRenderer(previewOverlay));
         editor.setTextInputHandler(this::showTextInput);
 
         sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -65,9 +71,9 @@ public class CanvasView extends StackPane {
             }
         });
 
-        previewCanvas.addEventHandler(MouseEvent.MOUSE_PRESSED, this::onPressed);
-        previewCanvas.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::onDragged);
-        previewCanvas.addEventHandler(MouseEvent.MOUSE_RELEASED, this::onReleased);
+        imageCanvas.addEventHandler(MouseEvent.MOUSE_PRESSED, this::onPressed);
+        imageCanvas.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::onDragged);
+        imageCanvas.addEventHandler(MouseEvent.MOUSE_RELEASED, this::onReleased);
         resizeToProject();
     }
 
@@ -160,7 +166,7 @@ public class CanvasView extends StackPane {
 
     private void positionTextInput() {
         TextField field = textInput.field();
-        Point2D anchor = sceneToLocal(previewCanvas.localToScene(textInput.x(), textInput.y()));
+        Point2D anchor = sceneToLocal(imageCanvas.localToScene(textInput.x(), textInput.y()));
         double width = field.prefWidth(-1);
         double height = field.prefHeight(-1);
         double x = anchor.getX();
@@ -188,7 +194,7 @@ public class CanvasView extends StackPane {
                 return;
             }
         }
-        if (target == previewCanvas && e.getButton() == MouseButton.PRIMARY) {
+        if (target == imageCanvas && e.getButton() == MouseButton.PRIMARY) {
             e.consume();
         }
         commitTextInput();
@@ -219,8 +225,7 @@ public class CanvasView extends StackPane {
         Project project = editor.getProject();
         imageCanvas.setWidth(project.getWidth());
         imageCanvas.setHeight(project.getHeight());
-        previewCanvas.setWidth(project.getWidth());
-        previewCanvas.setHeight(project.getHeight());
+        editor.getPreview().clear();
     }
 
     private void onPressed(MouseEvent e) {

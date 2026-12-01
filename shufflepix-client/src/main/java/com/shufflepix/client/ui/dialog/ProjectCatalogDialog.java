@@ -20,7 +20,6 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
@@ -87,12 +86,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
     private static final UiInteractions DEFAULT_INTERACTIONS = new UiInteractions() {
         @Override
         public Optional<String> promptRename(Window owner, String currentName) {
-            TextInputDialog dialog = new TextInputDialog(currentName);
-            dialog.initOwner(owner);
-            dialog.setTitle("Перейменувати проєкт");
-            dialog.setHeaderText(null);
-            dialog.setContentText("Нова назва проєкту:");
-            return dialog.showAndWait();
+            return Dialogs.promptText(owner, "Перейменувати проєкт", "Нова назва проєкту:", currentName, "Перейменувати");
         }
 
         @Override
