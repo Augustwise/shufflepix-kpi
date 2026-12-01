@@ -52,7 +52,7 @@ public class ProjectStorage {
 
         for (int pos = 0; pos < projectLayers.size(); pos++) {
             Layer layer = projectLayers.get(pos);
-            UUID layerId = isNewProject ? null : layer.getServerId();
+            UUID layerId = isNewProject ? null : project.getSavedLayerId(layer);
             boolean uploadContent = layerId == null || layer.isContentChanged();
             String contentPart = null;
             if (uploadContent) {
@@ -97,7 +97,7 @@ public class ProjectStorage {
         List<UUID> assignedIds = new ArrayList<>(projectLayers.size());
         for (int pos = 0; pos < projectLayers.size(); pos++) {
             Layer layer = projectLayers.get(pos);
-            UUID assignedId = idByPosition.getOrDefault(pos, isNewProject ? null : layer.getServerId());
+            UUID assignedId = idByPosition.getOrDefault(pos, layerRequests.get(pos).id());
             if (assignedId == null) {
                 throw new RemoteException(0, "BAD_RESPONSE",
                         "Сервер не повернув ідентифікатор збереженого шару «" + layer.getName() + "»");

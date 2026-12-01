@@ -7,7 +7,9 @@ import com.shufflepix.client.core.effect.GrayscaleEffect;
 import com.shufflepix.client.core.effect.NegativeEffect;
 import com.shufflepix.client.core.effect.SepiaEffect;
 import com.shufflepix.client.core.history.AddLayerCommand;
+import com.shufflepix.client.core.history.CommandHistory;
 import com.shufflepix.client.core.history.DrawCommand;
+import com.shufflepix.client.core.history.RemoveLayerCommand;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Layer;
 import com.shufflepix.client.core.model.Project;
@@ -40,6 +42,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -155,6 +158,44 @@ class ProjectStorageTest {
         assertNotEquals(bottom.getServerId(), duplicated.getServerId());
         assertFalse(duplicated.isContentChanged());
         assertFalse(top.isContentChanged());
+    }
+
+    @Test
+    void restoresDeletedHiddenLayerAcrossSavesWithItsOriginalPixelsAndEffects() {
+        Project source = Project.blank(8, 8, Color.WHITE);
+        Layer hidden = new Layer("Чернетка", RasterImage.filled(8, 8, GREEN));
+        hidden.setVisible(false);
+        hidden.setOpacity(0.4);
+        hidden.applyEffect(NegativeEffect.CODE, Map.of());
+        source.addLayer(1, hidden);
+        UUID projectId = storage.save(source).id();
+        UUID oldLayerId = hidden.getServerId();
+
+        Project opened = storage.open(projectId);
+        CommandHistory history = new CommandHistory();
+        history.execute(new RemoveLayerCommand(opened, 1));
+        history.undo();
+        storage.save(opened);
+        assertEquals(oldLayerId, opened.getLayers().get(1).getServerId());
+        assertTrue(backend.lastUploadedPartNames.isEmpty());
+
+        history.redo();
+        storage.save(opened);
+        assertEquals(1, storage.open(projectId).getLayers().size());
+        assertFalse(backend.layerContents.containsKey(oldLayerId));
+        history.undo();
+        storage.save(opened);
+        assertEquals(Set.of("layer-1"), backend.lastUploadedPartNames);
+
+        Project reopened = storage.open(projectId);
+        assertEquals(2, reopened.getLayers().size());
+        Layer restored = reopened.getLayers().get(1);
+        assertNotEquals(oldLayerId, restored.getServerId());
+        assertEquals("Чернетка", restored.getName());
+        assertFalse(restored.isVisible());
+        assertEquals(0.4, restored.getOpacity());
+        assertEquals(NegativeEffect.CODE, restored.getEffects().getFirst().getCode());
+        assertEquals(GREEN.toArgb(), restored.getContent().getImage().getPixelReader().getArgb(4, 4));
     }
 
     @Test
@@ -387,6 +428,15 @@ class ProjectStorageTest {
             }
 
             List<LayerDto> savedLayers = new ArrayList<>(req.layers().size());
+            Set<UUID> removedIds = new HashSet<>();
+            projectLayers.getOrDefault(projectId, List.of()).forEach(layer -> removedIds.add(layer.id()));
+            for (SaveLayerRequest layer : req.layers()) {
+                if (layer.id() != null && !removedIds.remove(layer.id())) {
+                    respondJson(exchange, 400, new ErrorResponse(400, "INVALID_REQUEST", "Шар не належить проєкту"));
+                    return;
+                }
+            }
+            removedIds.forEach(layerContents::remove);
             for (SaveLayerRequest l : req.layers()) {
                 UUID layerId = l.id() != null ? l.id() : UUID.randomUUID();
                 if (l.contentPart() != null) {

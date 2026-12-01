@@ -302,7 +302,17 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
                 "Видалити проєкт «" + selected.name() + "» із сервера?\nЦю дію неможливо скасувати.")) {
             return;
         }
-        beforeProjectDelete.accept(targetId);
+        try {
+            beforeProjectDelete.accept(targetId);
+        } catch (RuntimeException e) {
+            interactions.showError(dialogWindow(),
+                    "Видалення скасовано. Не вдалося завантажити всі шари відкритого проєкту. " + e.getMessage());
+            return;
+        } catch (OutOfMemoryError e) {
+            interactions.showError(dialogWindow(),
+                    "Видалення скасовано. Недостатньо пам’яті для завантаження всіх шарів відкритого проєкту.");
+            return;
+        }
         try {
             storage.delete(targetId);
             thumbnailCache.remove(targetId);

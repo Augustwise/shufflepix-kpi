@@ -505,11 +505,7 @@ public class MainController {
         Project current = editor.getProject();
         if (projectId != null && projectId.equals(current.getServerId())) {
             for (Layer layer : current.getLayers()) {
-                try {
-                    layer.getContent().getImage();
-                } catch (RuntimeException ignored) {
-                    // Якщо вміст шару вже недоступний, залишаємо поточний стан у пам'яті
-                }
+                layer.getContent().getImage();
             }
         }
     }

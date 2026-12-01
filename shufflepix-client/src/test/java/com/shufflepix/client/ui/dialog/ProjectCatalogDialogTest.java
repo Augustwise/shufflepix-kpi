@@ -317,7 +317,21 @@ class ProjectCatalogDialogTest {
                 assertEquals(created.id(), editor.getProject().getServerId());
                 assertFalse(editor.getProject().isDirty());
 
-                // 2) Confirm deletion (Табл. 1.18 п. 3а, 3в) -> removed from server & catalog, detached in editor
+                // A missing hidden layer is a layer-level 404. The project must stay attached for retry.
+                byte[] hiddenPng = backend.layerContents.remove(hidden.getServerId());
+                ui.confirmResponses.add(true);
+                dialog.getDeleteButton().fire();
+                assertEquals(1, ui.errors.size());
+                assertTrue(ui.errors.getFirst().contains("Вміст шару не знайдено"));
+                assertEquals(created.id(), storage.catalog().getFirst().id());
+                assertEquals(created.id(), dialog.getListView().getSelectionModel().getSelectedItem().id());
+                assertEquals(created.id(), opened.getServerId());
+                assertEquals(created.version(), opened.getServerVersion());
+                assertFalse(opened.isDirty());
+                assertFalse(hiddenProxy.isLoaded());
+
+                // Retry after the hidden layer is available again.
+                backend.layerContents.put(hidden.getServerId(), hiddenPng);
                 ui.confirmResponses.add(true);
                 dialog.getDeleteButton().fire();
 
@@ -334,7 +348,11 @@ class ProjectCatalogDialogTest {
                 ProjectDto recreated = storage.save(stillOpen);
                 assertNotEquals(created.id(), recreated.id());
                 assertEquals(0L, recreated.version());
-                assertEquals(2, storage.open(recreated.id()).getLayers().size());
+                Project reopened = storage.open(recreated.id());
+                assertEquals(2, reopened.getLayers().size());
+                Layer restoredHidden = reopened.getLayers().get(1);
+                assertFalse(restoredHidden.isVisible());
+                assertEquals(GREEN.toArgb(), restoredHidden.getContent().getImage().getPixelReader().getArgb(0, 0));
             } finally {
                 dialog.closeLoader();
             }
