@@ -20,6 +20,7 @@ import com.shufflepix.common.dto.ProjectDto;
 import com.shufflepix.common.image.PixelEffects;
 import com.shufflepix.common.image.PointEffect;
 import javafx.application.Platform;
+import javafx.event.ActionEvent;
 import javafx.event.EventType;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Point2D;
@@ -34,6 +35,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.PixelReader;
@@ -60,12 +62,14 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.DoubleSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MainControllerEditingTest {
@@ -382,6 +386,152 @@ public class MainControllerEditingTest {
             }
             return null;
         });
+    }
+
+    @Test
+    void drawingOnHiddenLayerOffersToMakeLayerVisibleViaUndoableCommand() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            Project project = Project.blank(80, 60, Color.WHITE);
+            var layer = project.getActiveLayer();
+            layer.setVisible(false);
+            project.markClean();
+            editor.setProject(project);
+
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                Canvas canvas = fixture.controller().getCanvasView().getImageCanvas();
+
+                // Declining keeps the layer hidden and does not modify project or history.
+                choose(fixture.stage(), "Ні");
+                press(canvas, 20, 20);
+                mouse(canvas, MouseEvent.MOUSE_DRAGGED, 40, 20);
+                mouse(canvas, MouseEvent.MOUSE_RELEASED, 40, 20);
+                assertFalse(layer.isVisible());
+                assertFalse(project.isDirty());
+                assertFalse(editor.getHistory().canUndo());
+
+                // Confirming makes the active layer visible via an undoable ChangeLayerCommand.
+                choose(fixture.stage(), "Так");
+                press(canvas, 20, 20);
+                mouse(canvas, MouseEvent.MOUSE_RELEASED, 20, 20);
+                assertTrue(layer.isVisible());
+                assertTrue(project.isDirty());
+                assertTrue(editor.getHistory().canUndo());
+                assertEquals(Color.WHITE.toArgb(), layer.getContent().getImage().getPixelReader().getArgb(20, 20));
+
+                // Undo hides the layer again; redo shows it again.
+                editor.undo();
+                assertFalse(layer.isVisible());
+                editor.redo();
+                assertTrue(layer.isVisible());
+
+                // Subsequent drawing works immediately on the now-visible layer.
+                editor.setTool(ShapeTool.line());
+                press(canvas, 10, 30);
+                mouse(canvas, MouseEvent.MOUSE_RELEASED, 50, 30);
+                assertEquals(Color.BLACK.toArgb(), layer.getContent().getImage().getPixelReader().getArgb(30, 30));
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void editableSpinnersRecoverFromInvalidOrBlankInputAndClampOutOfRangeValues() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MainController controller = fixture.controller();
+                verifySafeIntegerSpinner(controller.getLineWidthSpinner(), 1, 100, 2, 24, editor::getLineWidth);
+                verifySafeIntegerSpinner(controller.getFontSizeSpinner(), 6, 200, 16, 32, editor::getFontSize);
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void newImageCatchesOutOfMemoryErrorWithoutModifyingCurrentProject() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            Project original = editor.getProject();
+            List<String> errors = new ArrayList<>();
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MainController controller = fixture.controller();
+                controller.setErrorReporter(errors::add);
+                controller.setNewProjectFactory(params -> {
+                    throw new OutOfMemoryError("Simulated OOM for 8192x8192 canvas");
+                });
+                controller.setZoom(2.0);
+
+                choose(fixture.stage(), "Створити");
+                controller.onNewImage();
+
+                assertSame(original, editor.getProject());
+                assertEquals(2.0, controller.getCanvasView().getZoom(), 1e-6);
+                assertEquals("200 %", controller.getZoomLabel().getText());
+                assertEquals(1, errors.size());
+                assertTrue(errors.getFirst().contains("Недостатньо оперативної пам'яті"));
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    private static void verifySafeIntegerSpinner(Spinner<Integer> spinner, int min, int max,
+                                                 int initial, int validSample, DoubleSupplier editorValue) {
+        assertEquals(initial, spinner.getValue());
+        assertEquals(initial, editorValue.getAsDouble(), 1e-6);
+
+        // Valid trimmed input updates both spinner and editor.
+        spinner.getEditor().setText("  " + validSample + "  ");
+        spinner.getEditor().fireEvent(new ActionEvent());
+        assertEquals(validSample, spinner.getValue());
+        assertEquals(String.valueOf(validSample), spinner.getEditor().getText());
+        assertEquals(validSample, editorValue.getAsDouble(), 1e-6);
+
+        // Non-numeric, blank, fractional, and huge-overflow inputs revert cleanly without throwing.
+        for (String invalid : List.of("abc", "", "   ", "12.5", "99999999999999999999999")) {
+            spinner.getEditor().setText(invalid);
+            spinner.commitValue();
+            assertEquals(validSample, spinner.getValue());
+            assertEquals(String.valueOf(validSample), spinner.getEditor().getText());
+            assertEquals(validSample, editorValue.getAsDouble(), 1e-6);
+        }
+
+        // Below-min and above-max values clamp cleanly, including repeated commits at the boundary.
+        spinner.getEditor().setText("0");
+        spinner.commitValue();
+        assertEquals(min, spinner.getValue());
+        assertEquals(String.valueOf(min), spinner.getEditor().getText());
+        assertEquals(min, editorValue.getAsDouble(), 1e-6);
+
+        spinner.getEditor().setText("-9999999999");
+        spinner.commitValue();
+        assertEquals(min, spinner.getValue());
+        assertEquals(String.valueOf(min), spinner.getEditor().getText());
+        assertEquals(min, editorValue.getAsDouble(), 1e-6);
+
+        spinner.getEditor().setText("9999999999");
+        spinner.commitValue();
+        assertEquals(max, spinner.getValue());
+        assertEquals(String.valueOf(max), spinner.getEditor().getText());
+        assertEquals(max, editorValue.getAsDouble(), 1e-6);
+
+        spinner.getEditor().setText("abc");
+        spinner.getEditor().fireEvent(new ActionEvent());
+        assertEquals(max, spinner.getValue());
+        assertEquals(String.valueOf(max), spinner.getEditor().getText());
+
+        // Null value assignment must not trigger NullPointerException in listener.
+        spinner.getValueFactory().setValue(null);
+        assertEquals(max, editorValue.getAsDouble(), 1e-6);
     }
 
     private static Fixture openEditor(Editor editor, ImageFileService files, ProjectStorage storage) throws Exception {

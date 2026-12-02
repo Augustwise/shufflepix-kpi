@@ -47,6 +47,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
@@ -65,6 +66,7 @@ import javafx.scene.text.Font;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
+import javafx.util.StringConverter;
 
 import java.io.File;
 import java.nio.ByteBuffer;
@@ -81,6 +83,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 public class MainController {
@@ -125,6 +128,8 @@ public class MainController {
     private Consumer<String> warningReporter = message -> Dialogs.warning(stage, message);
     private Function<String, Optional<String>> projectNamePrompter = initialValue ->
             Dialogs.projectSaveDialog(stage, initialValue).showAndWait();
+    private Function<NewImageDialog.Result, Project> newProjectFactory = r ->
+            Project.blank(r.width(), r.height(), r.background());
 
     public MainController(Editor editor, ImageFileService files, ProjectStorage storage) {
         this.editor = editor;
@@ -136,22 +141,19 @@ public class MainController {
     private void initialize() {
         canvasView = new CanvasView(editor, canvasScroll);
         canvasView.setErrorHandler(this::showError);
-        canvasView.setOnHiddenLayer(() -> Dialogs.warning(stage,
-                "Малювати на прихованому шарі неможливо. Зробіть шар видимим."));
+        canvasView.setOnHiddenLayer(this::onDrawOnHiddenLayer);
         canvasScroll.setContent(canvasView);
 
         paletteBox.getChildren().add(new ColorPalette(editor::setStrokeColor, editor::setFillColor));
 
         initializeTools();
         initializeEffectsMenu();
-        lineWidthSpinner.setValueFactory(new javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory(1, 100, 2));
-        lineWidthSpinner.valueProperty().addListener((o, a, v) -> editor.setLineWidth(v));
+        configureIntegerSpinner(lineWidthSpinner, 1, 100, 2, editor::setLineWidth);
         fillCheck.selectedProperty().addListener((o, a, v) -> editor.setFillEnabled(v));
         fontCombo.setItems(FXCollections.observableArrayList(Font.getFamilies()));
         fontCombo.setValue(Editor.DEFAULT_FONT);
         fontCombo.valueProperty().addListener((o, a, v) -> editor.setFontFamily(v));
-        fontSizeSpinner.setValueFactory(new javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory(6, 200, 16));
-        fontSizeSpinner.valueProperty().addListener((o, a, v) -> editor.setFontSize(v));
+        configureIntegerSpinner(fontSizeSpinner, 6, 200, 16, editor::setFontSize);
 
         layerList.setCellFactory(v -> {
             LayerCell cell = new LayerCell();
@@ -223,11 +225,75 @@ public class MainController {
         if (!confirmLeavingProject()) {
             return;
         }
-        new NewImageDialog(stage).showAndWait().ifPresent(r -> {
-            editor.setProject(Project.blank(r.width(), r.height(), r.background()));
+        new NewImageDialog(stage).showAndWait().ifPresent(r -> safely(() -> {
+            editor.setProject(newProjectFactory.apply(r));
             setZoom(1.0);
-            refresh();
+        }));
+    }
+
+    private void onDrawOnHiddenLayer() {
+        Project project = editor.getProject();
+        Layer active = project.getActiveLayer();
+        if (active.isVisible()) {
+            return;
+        }
+        if (Dialogs.confirm(stage,
+                "Малювати на прихованому шарі «" + active.getName() + "» неможливо.\nЗробити його видимим?")) {
+            cancelOpacityPreview();
+            safely(() -> editor.execute(new ChangeLayerCommand(project, active,
+                    active.getName(), true, active.getOpacity())));
+        }
+    }
+
+    private static void configureIntegerSpinner(Spinner<Integer> spinner, int min, int max,
+                                                int initial, IntConsumer onChange) {
+        SpinnerValueFactory.IntegerSpinnerValueFactory factory =
+                new SpinnerValueFactory.IntegerSpinnerValueFactory(min, max, initial);
+        factory.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Integer value) {
+                return Integer.toString(value == null ? initial : Math.clamp(value, min, max));
+            }
+
+            @Override
+            public Integer fromString(String text) {
+                int fallback = factory.getValue() != null ? factory.getValue() : initial;
+                int resolved = parseClampedInt(text, min, max, fallback);
+                String formatted = Integer.toString(resolved);
+                if (!formatted.equals(text)) {
+                    spinner.getEditor().setText(formatted);
+                }
+                return resolved;
+            }
         });
+        spinner.setValueFactory(factory);
+        spinner.valueProperty().addListener((o, oldVal, newVal) -> {
+            if (newVal != null) {
+                onChange.accept(newVal);
+            }
+        });
+    }
+
+    private static int parseClampedInt(String text, int min, int max, int fallback) {
+        if (text == null) {
+            return fallback;
+        }
+        String trimmed = text.strip();
+        if (trimmed.isEmpty()) {
+            return fallback;
+        }
+        try {
+            long parsed = Long.parseLong(trimmed);
+            if (parsed < min) {
+                return min;
+            }
+            if (parsed > max) {
+                return max;
+            }
+            return (int) parsed;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     @FXML
@@ -884,6 +950,18 @@ public class MainController {
 
     void setProjectNamePrompter(Function<String, Optional<String>> projectNamePrompter) {
         this.projectNamePrompter = Objects.requireNonNull(projectNamePrompter, "projectNamePrompter");
+    }
+
+    void setNewProjectFactory(Function<NewImageDialog.Result, Project> newProjectFactory) {
+        this.newProjectFactory = Objects.requireNonNull(newProjectFactory, "newProjectFactory");
+    }
+
+    Spinner<Integer> getLineWidthSpinner() {
+        return lineWidthSpinner;
+    }
+
+    Spinner<Integer> getFontSizeSpinner() {
+        return fontSizeSpinner;
     }
 
     Label getZoomLabel() {
