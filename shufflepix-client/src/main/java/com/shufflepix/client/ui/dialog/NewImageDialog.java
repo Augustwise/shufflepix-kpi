@@ -1,6 +1,7 @@
 package com.shufflepix.client.ui.dialog;
 
 import com.shufflepix.client.core.style.Color;
+import com.shufflepix.client.ui.ColorButton;
 import com.shufflepix.common.api.Limits;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
@@ -9,7 +10,6 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.event.ActionEvent;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -42,7 +42,7 @@ public class NewImageDialog extends Dialog<NewImageDialog.Result> {
         ComboBox<String> background = new ComboBox<>();
         background.getItems().addAll(WHITE, TRANSPARENT, CUSTOM);
         background.setValue(WHITE);
-        ColorPicker custom = new ColorPicker(javafx.scene.paint.Color.WHITE);
+        ColorButton custom = new ColorButton(Color.WHITE, "Колір фону");
         custom.disableProperty().bind(background.valueProperty().isNotEqualTo(CUSTOM));
 
         GridPane grid = new GridPane();
@@ -76,7 +76,7 @@ public class NewImageDialog extends Dialog<NewImageDialog.Result> {
             }
             Color bg = switch (background.getValue()) {
                 case TRANSPARENT -> Color.TRANSPARENT;
-                case CUSTOM -> Color.fromFx(custom.getValue());
+                case CUSTOM -> custom.getValue();
                 default -> Color.WHITE;
             };
             return new Result(parsedWidth, parsedHeight, bg);

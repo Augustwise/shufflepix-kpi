@@ -7,6 +7,7 @@ import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextInputDialog;
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -112,6 +114,38 @@ class DialogsTest {
                 create.fire();
                 assertFalse(dialog.isShowing());
                 assertEquals(new NewImageDialog.Result(Limits.MAX_CANVAS_SIZE, 1, Color.WHITE), dialog.getResult());
+            } finally {
+                dialog.close();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void newImageDialogUsesUkrainianColorButtonForCustomBackground() throws Exception {
+        onFx(() -> {
+            NewImageDialog dialog = new NewImageDialog(null);
+            GridPane grid = (GridPane) dialog.getDialogPane().getContent();
+            @SuppressWarnings("unchecked")
+            ComboBox<String> background = (ComboBox<String>) grid.getChildren().get(5);
+            ColorButton custom = assertInstanceOf(ColorButton.class, grid.getChildren().get(6));
+            ButtonType createType = dialog.getDialogPane().getButtonTypes().getFirst();
+            Button create = (Button) dialog.getDialogPane().lookupButton(createType);
+
+            assertEquals("Колір фону", custom.getDialogTitle());
+            assertTrue(custom.isDisabled());
+
+            background.setValue("Довільний");
+            assertFalse(custom.isDisabled());
+
+            Color chosen = new Color(34, 177, 76, 200);
+            custom.setValue(chosen);
+
+            dialog.show();
+            try {
+                create.fire();
+                assertFalse(dialog.isShowing());
+                assertEquals(new NewImageDialog.Result(800, 600, chosen), dialog.getResult());
             } finally {
                 dialog.close();
             }

@@ -29,6 +29,21 @@
     -fx-cursor: hand;
 }
 
+.color-button {
+    -fx-padding: 3 8 3 6;
+    -fx-cursor: hand;
+}
+
+.color-button-swatch {
+    -fx-border-color: #555555;
+    -fx-border-width: 1px;
+}
+
+.color-picker-canvas-frame {
+    -fx-border-color: #777777;
+    -fx-border-width: 1px;
+}
+
 .status-bar {
     -fx-background-color: #e0e0e0;
 }
