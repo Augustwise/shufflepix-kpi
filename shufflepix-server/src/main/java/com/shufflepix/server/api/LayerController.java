@@ -5,6 +5,7 @@ import com.shufflepix.common.dto.LayerDto;
 import com.shufflepix.server.service.LayerService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -19,12 +20,12 @@ public class LayerController {
     }
 
     @GetMapping(ApiPaths.PROJECT_LAYERS)
-    public List<LayerDto> layers(@PathVariable UUID projectId) {
-        return layerService.getLayers(projectId);
+    public List<LayerDto> layers(@PathVariable UUID projectId, @RequestParam(required = false) Long version) {
+        return layerService.getLayers(projectId, version);
     }
 
     @GetMapping(path = ApiPaths.LAYER_CONTENT, produces = ApiPaths.IMAGE_PNG)
-    public byte[] content(@PathVariable UUID layerId) {
-        return layerService.getLayerContent(layerId);
+    public byte[] content(@PathVariable UUID layerId, @RequestParam(required = false) Long version) {
+        return layerService.getLayerContent(layerId, version);
     }
 }

@@ -50,12 +50,17 @@ public class ServerApiClient {
         rest().delete(RestClient.path(ApiPaths.PROJECT, projectId));
     }
 
-    public List<LayerDto> getLayers(UUID projectId) {
-        return rest().getJson(RestClient.path(ApiPaths.PROJECT_LAYERS, projectId), new TypeReference<>() { });
-    }
-
     public byte[] getLayerContent(UUID layerId) {
         return rest().getBytes(RestClient.path(ApiPaths.LAYER_CONTENT, layerId));
+    }
+
+    public List<LayerDto> getLayers(UUID projectId, long version) {
+        String path = RestClient.path(ApiPaths.PROJECT_LAYERS, projectId) + "?version=" + version;
+        return rest().getJson(path, new TypeReference<>() { });
+    }
+
+    public byte[] getLayerContent(UUID layerId, long version) {
+        return rest().getBytes(RestClient.path(ApiPaths.LAYER_CONTENT, layerId) + "?version=" + version);
     }
 
     public byte[] getThumbnail(UUID projectId) {

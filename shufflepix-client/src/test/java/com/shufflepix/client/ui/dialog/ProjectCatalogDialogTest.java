@@ -166,7 +166,7 @@ class ProjectCatalogDialogTest {
         };
 
         ProjectCatalogDialog dialog = onFx(() -> {
-            ProjectCatalogDialog d = new ProjectCatalogDialog(null, storage, ProjectCatalogDialog.Mode.OPEN);
+            ProjectCatalogDialog d = new ProjectCatalogDialog(null, storage, ProjectCatalogDialog.Mode.MANAGE);
             d.reload();
             for (ProjectSummaryDto summary : d.getListView().getItems()) {
                 assertSame(ProjectCatalogDialog.placeholderIcon(), d.resolvedThumbnailFor(summary),
@@ -202,6 +202,16 @@ class ProjectCatalogDialogTest {
                 assertSame(ProjectCatalogDialog.placeholderIcon(),
                         dialog.resolvedThumbnailFor(findSummary(dialog, brokenDto.id())),
                         "При пошкодженому PNG мініатюри має залишатися іконка-заглушка");
+                // A different client saved while this catalog still had the previous thumbnail cached.
+                storage.save(validProject);
+                backend.thumbnails.remove(validDto.id());
+                RecordingInteractions ui = new RecordingInteractions();
+                ui.renameInputs.add("Нова назва");
+                dialog.setInteractions(ui);
+                selectProjectInDialog(dialog, validDto.id());
+                dialog.getRenameButton().fire();
+                assertSame(ProjectCatalogDialog.placeholderIcon(),
+                        dialog.resolvedThumbnailFor(findSummary(dialog, validDto.id())));
                 return null;
             });
         } finally {
@@ -550,7 +560,7 @@ class ProjectCatalogDialogTest {
                 }
 
                 @Override
-                public List<LayerDto> getLayers(UUID projectId) {
+                public List<LayerDto> getLayers(UUID projectId, long version) {
                     List<LayerDto> list = layers.get(projectId);
                     if (list == null) {
                         throw new RemoteException(404, "NOT_FOUND", "Проєкт не знайдено");
@@ -559,7 +569,7 @@ class ProjectCatalogDialogTest {
                 }
 
                 @Override
-                public byte[] getLayerContent(UUID layerId) {
+                public byte[] getLayerContent(UUID layerId, long version) {
                     byte[] bytes = layerContents.get(layerId);
                     if (bytes == null) {
                         throw new RemoteException(404, "NOT_FOUND", "Вміст шару не знайдено");

@@ -286,7 +286,21 @@ public class ProjectSaveAndThumbnailIntegrationTest {
         // Updated layer content reflects new bytes
         assertArrayEquals(yellowPng, layerContents.findById(blueId).orElseThrow().getImagePng());
 
-        // Deleted layer cascaded its content away
+        // An open client can still fetch the original bytes of changed and removed layers.
+        mvc.perform(get("/api/projects/{id}/layers", created.id()).param("version", "0"))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/projects/{id}/layers", created.id()).param("version", "1"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/layers/{id}/content", blueId).param("version", "0"))
+                .andExpect(status().isOk()).andExpect(content().bytes(bluePng));
+        mvc.perform(get("/api/layers/{id}/content", blueId).param("version", "1"))
+                .andExpect(status().isOk()).andExpect(content().bytes(yellowPng));
+        mvc.perform(get("/api/layers/{id}/content", deletedId).param("version", "0"))
+                .andExpect(status().isOk()).andExpect(content().bytes(greenPng));
+        mvc.perform(get("/api/layers/{id}/content", deletedId).param("version", "1"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/layers/{id}/content", afterLayers.get(2).id()).param("version", "0"))
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/layers/{id}/content", deletedId))
                 .andExpect(status().isNotFound());
 
@@ -303,6 +317,8 @@ public class ProjectSaveAndThumbnailIntegrationTest {
         mvc.perform(delete("/api/projects/{id}", created.id()))
                 .andExpect(status().isNoContent());
         assertFalse(thumbnails.existsById(created.id()));
+        mvc.perform(get("/api/layers/{id}/content", blueId).param("version", "0"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -488,6 +504,31 @@ public class ProjectSaveAndThumbnailIntegrationTest {
     }
 
     @Test
+    void failedThumbnailRefreshLeavesSavedProjectWithoutStalePreviewAndCanRecover() throws Exception {
+        byte[] png = solidPng(8, 8, Color.RED);
+        ProjectDto project = createSampleProject("Мініатюра", 8, 8,
+                List.of(new SaveLayerRequest(null, "Фон", 0, true, 1, List.of(), "pixels")),
+                Map.of("pixels", png));
+        UUID layerId = project.layerIdsByPosition().get(0);
+        String path = "/api/projects/" + project.id();
+        mvc.perform(get(path + "/thumbnail")).andExpect(status().isOk());
+
+        SaveLayerRequest broken = new SaveLayerRequest(layerId, "Фон", 0, true, 1,
+                List.of(new EffectDto(FailingEffect.CODE, Map.of())), null);
+        SaveProjectRequest update = new SaveProjectRequest(project.name(), 8, 8, "#FFFFFFFF",
+                project.version(), List.of(broken));
+        mvc.perform(multipartProject(HttpMethod.PUT, path, update, Map.of()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get(path + "/thumbnail")).andExpect(status().isNotFound());
+        assertEquals(FailingEffect.CODE, fetchLayers(project.id()).getFirst().effects().getFirst().effectCode());
+
+        SaveLayerRequest repaired = new SaveLayerRequest(layerId, "Фон", 0, true, 1, List.of(), null);
+        mvc.perform(multipartProject(HttpMethod.PUT, path, new SaveProjectRequest(project.name(), 8, 8,
+                "#FFFFFFFF", 1L, List.of(repaired)), Map.of())).andExpect(status().isOk());
+        mvc.perform(get(path + "/thumbnail")).andExpect(status().isOk());
+    }
+
+    @Test
     void generatesValidTransparentThumbnailWhenAllLayersHidden() throws Exception {
         byte[] redPng = solidPng(80, 40, Color.RED);
         ProjectDto created = createSampleProject("Усі приховані", 80, 40,
@@ -608,6 +649,25 @@ public class ProjectSaveAndThumbnailIntegrationTest {
 
     private static int blue(int argb) {
         return argb & 0xFF;
+    }
+
+    public static final class FailingEffect extends PointEffect {
+        static final String CODE = "TEST_RENDER_FAILURE";
+
+        @Override
+        public String code() {
+            return CODE;
+        }
+
+        @Override
+        public String name() {
+            return "Тест збою мініатюри";
+        }
+
+        @Override
+        protected int transform(int argb, Map<String, Object> parameters) {
+            throw new IllegalStateException("Тестовий збій обробки пікселів");
+        }
     }
 
     public static final class RegisteredEffect extends PointEffect {

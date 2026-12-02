@@ -67,7 +67,8 @@ public class ThumbnailService {
     }
 
     private void regenerate(UUID projectId) {
-        ProjectEntity project = projects.findById(projectId).orElse(null);
+        // Serialize rendering with project saves so an older image cannot be published after invalidation.
+        ProjectEntity project = projects.lockForThumbnail(projectId).orElse(null);
         if (project == null) {
             return;
         }
@@ -98,7 +99,7 @@ public class ThumbnailService {
                 }
                 LayerContentEntity content = contents.findById(layer.getId()).orElse(null);
                 if (content == null || content.getImagePng() == null) {
-                    continue;
+                    throw new IllegalStateException("Відсутній вміст видимого шару " + layer.getId());
                 }
                 BufferedImage layerImage = decodePng(content.getImagePng());
                 if (layerImage == null) {

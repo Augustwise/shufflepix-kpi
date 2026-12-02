@@ -29,6 +29,9 @@ public class LayerContentEntity {
     @Column(name = "image_png", nullable = false)
     private byte[] imagePng;
 
+    @Column(name = "from_version", nullable = false)
+    private long fromVersion;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -37,7 +40,7 @@ public class LayerContentEntity {
 
     public LayerContentEntity(LayerEntity layer, byte[] imagePng) {
         this.layer = layer;
-        this.imagePng = imagePng;
+        setImagePng(imagePng, layer.getProject().getVersion());
     }
 
     @PrePersist
@@ -58,8 +61,9 @@ public class LayerContentEntity {
         return imagePng;
     }
 
-    public void setImagePng(byte[] imagePng) {
+    public void setImagePng(byte[] imagePng, long version) {
         this.imagePng = imagePng;
+        this.fromVersion = version;
     }
 
     public Instant getUpdatedAt() {

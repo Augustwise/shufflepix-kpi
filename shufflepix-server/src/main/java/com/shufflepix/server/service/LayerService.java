@@ -13,7 +13,9 @@ import com.shufflepix.server.repository.EffectTypeRepository;
 import com.shufflepix.server.repository.LayerContentRepository;
 import com.shufflepix.server.repository.LayerRepository;
 import com.shufflepix.server.repository.ProjectRepository;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,10 +44,12 @@ public class LayerService {
         this.effectTypes = effectTypes;
     }
 
-    @Transactional(readOnly = true)
-    public List<LayerDto> getLayers(UUID projectId) {
-        if (!projects.existsById(projectId)) {
-            throw new NotFoundException("Проєкт не знайдено");
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<LayerDto> getLayers(UUID projectId, Long version) {
+        ProjectEntity project = projects.findById(projectId)
+                .orElseThrow(() -> new NotFoundException("Проєкт не знайдено"));
+        if (version != null && project.getVersion() != version) {
+            throw new ObjectOptimisticLockingFailureException(ProjectEntity.class, projectId);
         }
         return layers.findByProjectIdOrderByPositionAsc(projectId).stream()
                 .map(DtoMapper::toDto)
@@ -53,7 +57,11 @@ public class LayerService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] getLayerContent(UUID layerId) {
+    public byte[] getLayerContent(UUID layerId, Long version) {
+        if (version != null) {
+            return contents.findPngAtVersion(layerId, version)
+                    .orElseThrow(() -> new NotFoundException("Вміст шару цієї версії не знайдено"));
+        }
         return contents.findById(layerId)
                 .orElseThrow(() -> new NotFoundException("Вміст шару не знайдено"))
                 .getImagePng();
@@ -73,6 +81,7 @@ public class LayerService {
         }
 
         Set<UUID> keepIds = new HashSet<>();
+        Set<UUID> replacedContent = new HashSet<>();
         Set<String> requestedEffectCodes = new HashSet<>();
         for (SaveLayerRequest req : requested) {
             if (req.id() != null) {
@@ -80,6 +89,9 @@ public class LayerService {
                     throw new InvalidRequestException("Шар не належить цьому проєкту або не існує: " + req.id());
                 }
                 keepIds.add(req.id());
+                if (req.contentPart() != null) {
+                    replacedContent.add(req.id());
+                }
             }
             if (req.effects() != null) {
                 for (EffectDto effect : req.effects()) {
@@ -95,7 +107,11 @@ public class LayerService {
         for (LayerEntity existing : existingLayers) {
             if (!keepIds.contains(existing.getId())) {
                 toDelete.add(existing);
+                replacedContent.add(existing.getId());
             }
+        }
+        if (!replacedContent.isEmpty()) {
+            contents.archive(project.getId(), replacedContent, project.getVersion());
         }
         if (!toDelete.isEmpty()) {
             layers.deleteAll(toDelete);
@@ -155,7 +171,7 @@ public class LayerService {
                 } else {
                     LayerContentEntity existingContent = contents.findById(entity.getId()).orElse(null);
                     if (existingContent != null) {
-                        existingContent.setImagePng(png);
+                        existingContent.setImagePng(png, project.getVersion());
                     } else {
                         contents.save(new LayerContentEntity(entity, png));
                     }

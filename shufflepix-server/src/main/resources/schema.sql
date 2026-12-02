@@ -43,6 +43,20 @@ CREATE TABLE IF NOT EXISTS layer_contents (
 
 ALTER TABLE layer_contents ALTER COLUMN image_png SET STORAGE EXTERNAL;
 
+-- Existing layers acquire a baseline when this schema is first applied.
+ALTER TABLE layer_contents ADD COLUMN IF NOT EXISTS from_version BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS layer_content_history (
+    project_id    UUID   NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    layer_id      UUID   NOT NULL,
+    from_version  BIGINT NOT NULL,
+    until_version BIGINT NOT NULL CHECK (until_version > from_version),
+    image_png     BYTEA  NOT NULL,
+    PRIMARY KEY (layer_id, from_version)
+);
+ALTER TABLE layer_content_history ALTER COLUMN image_png SET STORAGE EXTERNAL;
+CREATE INDEX IF NOT EXISTS ix_layer_content_history_project ON layer_content_history (project_id);
+
 CREATE TABLE IF NOT EXISTS effect_types (
     code               VARCHAR(20) PRIMARY KEY CHECK (code ~ '^[A-Z_]+$'),
     name               VARCHAR(50) NOT NULL UNIQUE,

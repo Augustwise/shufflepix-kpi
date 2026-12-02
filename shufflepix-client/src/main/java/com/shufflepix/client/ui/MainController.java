@@ -468,6 +468,10 @@ public class MainController {
                     Dialogs.warning(stage, "Проєкт не знайдено. Список проєктів буде оновлено.");
                     continue;
                 }
+                if (e.isVersionConflict()) {
+                    Dialogs.warning(stage, "Проєкт змінився під час відкриття. Виберіть його оновлену версію в каталозі.");
+                    continue;
+                }
                 showError(e);
                 return;
             } catch (RuntimeException e) {

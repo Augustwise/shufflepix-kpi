@@ -10,6 +10,7 @@ import java.util.UUID;
 
 public class RemoteImageProxy implements LayerImage {
     private final UUID layerId;
+    private final Long projectVersion;
     private final int width;
     private final int height;
     private final ServerApiClient api;
@@ -22,7 +23,13 @@ public class RemoteImageProxy implements LayerImage {
 
     public RemoteImageProxy(UUID layerId, int width, int height,
                             ServerApiClient api, ImageFileService images) {
+        this(layerId, null, width, height, api, images);
+    }
+
+    RemoteImageProxy(UUID layerId, Long projectVersion, int width, int height,
+                     ServerApiClient api, ImageFileService images) {
         this.layerId = Objects.requireNonNull(layerId, "layerId");
+        this.projectVersion = projectVersion;
         this.width = width;
         this.height = height;
         this.api = Objects.requireNonNull(api, "api");
@@ -32,7 +39,8 @@ public class RemoteImageProxy implements LayerImage {
     @Override
     public Image getImage() {
         if (loaded == null) {
-            byte[] png = api.getLayerContent(layerId);
+            byte[] png = projectVersion == null ? api.getLayerContent(layerId)
+                    : api.getLayerContent(layerId, projectVersion);
             Image decoded;
             try {
                 decoded = images.decodePng(png);

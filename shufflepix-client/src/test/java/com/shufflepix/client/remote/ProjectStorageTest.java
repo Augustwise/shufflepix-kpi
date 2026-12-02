@@ -308,6 +308,29 @@ class ProjectStorageTest {
     }
 
     @Test
+    void conflictCopyRetainsUnloadedHiddenPixelsFromTheOpenedVersion() {
+        Project original = Project.blank(8, 8, Color.WHITE);
+        Layer hidden = new Layer("Прихований", RasterImage.filled(8, 8, RED));
+        hidden.setVisible(false);
+        original.addLayer(1, hidden);
+        ProjectDto created = storage.save(original);
+        Project mine = storage.open(created.id());
+        Project theirs = storage.open(created.id());
+        mine.getLayers().getFirst().setName("Моя зміна");
+        theirs.getLayers().get(1).setContent(RasterImage.filled(8, 8, BLUE));
+        storage.save(theirs);
+        assertTrue(assertThrows(RemoteException.class, () -> storage.save(mine)).isVersionConflict());
+        assertEquals(0, backend.downloadsFor(hidden.getServerId()));
+
+        Project copy = storage.open(storage.saveAsNew(mine, "Моя копія").id());
+        assertEquals("Моя зміна", copy.getLayers().getFirst().getName());
+        assertFalse(copy.getLayers().get(1).isVisible());
+        assertEquals(RED.toArgb(), copy.getLayers().get(1).getContent().getImage().getPixelReader().getArgb(0, 0));
+        Project current = storage.open(created.id());
+        assertEquals(BLUE.toArgb(), current.getLayers().get(1).getContent().getImage().getPixelReader().getArgb(0, 0));
+    }
+
+    @Test
     void remoteImageProxyRejectsCorruptedOrMismatchedPngFromServer() {
         UUID badLayerId = UUID.randomUUID();
         UUID wrongSizeLayerId = UUID.randomUUID();
@@ -330,9 +353,11 @@ class ProjectStorageTest {
     }
 
     private final class FakeBackend {
+        record LayerVersion(UUID layerId, long version) { }
         final Map<UUID, ProjectDto> projects = new ConcurrentHashMap<>();
         final Map<UUID, List<LayerDto>> projectLayers = new ConcurrentHashMap<>();
         final Map<UUID, byte[]> layerContents = new ConcurrentHashMap<>();
+        final Map<LayerVersion, byte[]> snapshots = new ConcurrentHashMap<>();
         final Map<UUID, AtomicInteger> contentDownloadCounts = new ConcurrentHashMap<>();
         volatile Set<String> lastUploadedPartNames = Set.of();
         volatile boolean disconnectLayerListing;
@@ -458,6 +483,7 @@ class ProjectStorageTest {
                     assertTrue(layerContents.containsKey(layerId),
                             "Шар без contentPart має вже мати збережений вміст: " + layerId);
                 }
+                snapshots.put(new LayerVersion(layerId, newVersion), layerContents.get(layerId));
                 savedLayers.add(new LayerDto(layerId, l.name().strip(), l.position(),
                         l.visible(), l.opacity(), l.effects() == null ? List.of() : l.effects()));
             }
@@ -475,7 +501,9 @@ class ProjectStorageTest {
             String path = exchange.getRequestURI().getPath();
             String idPart = path.substring("/api/layers/".length(), path.length() - "/content".length());
             UUID layerId = UUID.fromString(idPart);
-            byte[] bytes = layerContents.get(layerId);
+            String query = exchange.getRequestURI().getQuery();
+            byte[] bytes = query == null ? layerContents.get(layerId)
+                    : snapshots.get(new LayerVersion(layerId, Long.parseLong(query.substring("version=".length()))));
             if (bytes == null) {
                 respondJson(exchange, 404, new ErrorResponse(404, "NOT_FOUND", "Вміст шару не знайдено"));
                 return;

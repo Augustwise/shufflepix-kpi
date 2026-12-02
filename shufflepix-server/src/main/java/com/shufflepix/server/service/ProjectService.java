@@ -7,6 +7,7 @@ import com.shufflepix.common.dto.SaveProjectRequest;
 import com.shufflepix.server.domain.ProjectEntity;
 import com.shufflepix.server.mapper.DtoMapper;
 import com.shufflepix.server.repository.ProjectRepository;
+import com.shufflepix.server.repository.ProjectThumbnailRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -19,13 +20,15 @@ import java.util.UUID;
 @Service
 public class ProjectService {
     private final ProjectRepository projects;
+    private final ProjectThumbnailRepository thumbnails;
     private final LayerService layerService;
     private final SaveProjectValidator validator;
     private final ApplicationEventPublisher events;
 
-    public ProjectService(ProjectRepository projects, LayerService layerService,
+    public ProjectService(ProjectRepository projects, ProjectThumbnailRepository thumbnails, LayerService layerService,
                           SaveProjectValidator validator, ApplicationEventPublisher events) {
         this.projects = projects;
+        this.thumbnails = thumbnails;
         this.layerService = layerService;
         this.validator = validator;
         this.events = events;
@@ -104,6 +107,7 @@ public class ProjectService {
         project.touch();
         project = projects.saveAndFlush(project);
 
+        thumbnails.invalidate(projectId);
         Map<Integer, UUID> layerIdsByPosition = layerService.saveLayers(project, request.layers(), safeContents);
         events.publishEvent(new ProjectSavedEvent(project.getId()));
         return DtoMapper.toDto(project, layerIdsByPosition);

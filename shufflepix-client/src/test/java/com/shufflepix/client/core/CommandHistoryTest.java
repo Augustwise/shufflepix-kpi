@@ -1,7 +1,11 @@
 package com.shufflepix.client.core;
 
+import com.shufflepix.client.core.history.AddLayerCommand;
 import com.shufflepix.client.core.history.Command;
 import com.shufflepix.client.core.history.CommandHistory;
+import com.shufflepix.client.core.model.Layer;
+import com.shufflepix.client.core.model.Project;
+import com.shufflepix.client.core.style.Color;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -9,6 +13,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CommandHistoryTest {
@@ -51,6 +56,29 @@ class CommandHistoryTest {
         history.undo();
         history.execute(add(2));
         assertFalse(history.canRedo());
+    }
+
+    @Test
+    void undoAddAndDuplicateRestoreTheOriginallyActiveLayer() {
+        Project project = Project.blank(4, 4, Color.WHITE);
+        Layer bottom = project.getActiveLayer();
+        Layer upper = Layer.transparent("Верхній", 4, 4);
+        project.addLayer(1, upper);
+        project.setActiveIndex(0);
+        CommandHistory history = new CommandHistory();
+        for (AddLayerCommand command : List.of(AddLayerCommand.newLayer(project, "Новий"),
+                AddLayerCommand.duplicateLayer(project, 1))) {
+            history.execute(command);
+            assertSame(command.getLayer(), project.getActiveLayer());
+            history.undo();
+            assertEquals(List.of(bottom, upper), project.getLayers());
+            assertSame(bottom, project.getActiveLayer());
+            project.setActiveIndex(1);
+            history.redo();
+            assertSame(command.getLayer(), project.getActiveLayer());
+            history.undo();
+            assertSame(bottom, project.getActiveLayer());
+        }
     }
 
     @Test

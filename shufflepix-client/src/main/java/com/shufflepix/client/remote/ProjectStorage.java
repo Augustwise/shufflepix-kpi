@@ -130,7 +130,7 @@ public class ProjectStorage {
                     "Некоректний колір фону проєкту: " + dto.backgroundColor());
         }
 
-        List<LayerDto> layerDtos = api.getLayers(projectId);
+        List<LayerDto> layerDtos = api.getLayers(projectId, dto.version());
         if (layerDtos == null || layerDtos.isEmpty()) {
             throw new RemoteException(0, "BAD_RESPONSE", "Проєкт на сервері не містить жодного шару");
         }
@@ -147,7 +147,7 @@ public class ProjectStorage {
                     throw new RemoteException(0, "BAD_RESPONSE", "Шар на сервері не має ідентифікатора");
                 }
                 RemoteImageProxy imageProxy = new RemoteImageProxy(
-                        layerDto.id(), dto.width(), dto.height(), api, images);
+                        layerDto.id(), dto.version(), dto.width(), dto.height(), api, images);
                 Layer layer = new Layer(layerDto.name(), imageProxy);
                 layer.setVisible(layerDto.visible());
                 layer.setOpacity(layerDto.opacity());

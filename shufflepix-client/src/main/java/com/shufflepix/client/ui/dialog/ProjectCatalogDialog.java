@@ -353,7 +353,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
             return PLACEHOLDER_ICON;
         }
         CachedThumbnail cached = thumbnailCache.get(project.id());
-        if (cached != null && Objects.equals(cached.updatedAt(), project.updatedAt())) {
+        if (cached != null && cached.image() != null && Objects.equals(cached.updatedAt(), project.updatedAt())) {
             return cached.image();
         }
         return PLACEHOLDER_ICON;
@@ -364,10 +364,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
     }
 
     private void applyRenamedProject(UUID targetId, ProjectDto updated) {
-        CachedThumbnail existingThumb = thumbnailCache.get(targetId);
-        if (existingThumb != null) {
-            thumbnailCache.put(targetId, new CachedThumbnail(updated.updatedAt(), existingThumb.image()));
-        }
+        thumbnailCache.remove(targetId);
         ProjectSummaryDto replacement = new ProjectSummaryDto(
                 updated.id(), updated.name(), updated.width(), updated.height(), updated.updatedAt());
 
@@ -388,6 +385,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
         list.getItems().setAll(updatedItems);
         selectById(updated.id());
         refreshAllCellThumbnails();
+        scheduleThumbnailLoad(targetId, updated.updatedAt(), reloadGeneration.get());
     }
 
     private void selectById(UUID projectId) {
@@ -410,13 +408,15 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
 
     private boolean hasFreshThumbnail(ProjectSummaryDto project) {
         CachedThumbnail cached = thumbnailCache.get(project.id());
-        return cached != null && Objects.equals(cached.updatedAt(), project.updatedAt());
+        return cached != null && cached.image() != null && Objects.equals(cached.updatedAt(), project.updatedAt());
     }
 
     private void scheduleThumbnailLoad(UUID projectId, Instant updatedAt, int generation) {
         if (closed.get()) {
             return;
         }
+        CachedThumbnail pending = new CachedThumbnail(updatedAt, null);
+        thumbnailCache.put(projectId, pending);
         ensureExecutor().submit(() -> {
             if (closed.get() || reloadGeneration.get() != generation) {
                 return;
@@ -432,7 +432,7 @@ public class ProjectCatalogDialog extends Dialog<ProjectSummaryDto> {
             }
             Image finalDecoded = decoded;
             runOnFxThread(() -> {
-                if (closed.get() || reloadGeneration.get() != generation) {
+                if (closed.get() || reloadGeneration.get() != generation || thumbnailCache.get(projectId) != pending) {
                     return;
                 }
                 if (finalDecoded != null) {

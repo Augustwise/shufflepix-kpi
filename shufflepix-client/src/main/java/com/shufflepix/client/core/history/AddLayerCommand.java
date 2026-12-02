@@ -8,6 +8,7 @@ public class AddLayerCommand implements Command {
     private final Layer layer;
     private final int index;
     private final String name;
+    private int previousActiveIndex;
 
     public AddLayerCommand(Project project, Layer layer, int index, String name) {
         this.project = project;
@@ -41,11 +42,18 @@ public class AddLayerCommand implements Command {
 
     @Override
     public void execute() {
+        previousActiveIndex = project.getActiveIndex();
+        redo();
+    }
+
+    @Override
+    public void redo() {
         project.addLayer(index, layer);
     }
 
     @Override
     public void undo() {
         project.removeLayer(project.indexOf(layer));
+        project.setActiveIndex(previousActiveIndex);
     }
 }
