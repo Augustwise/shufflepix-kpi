@@ -35,6 +35,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -44,6 +45,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
+import javafx.scene.input.ScrollEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -288,6 +290,38 @@ public class MainControllerEditingTest {
                 assertTrue(controller.confirmLeavingProject());
                 assertFalse(project.isDirty());
                 assertTrue(controller.confirmLeavingProject());
+            } finally {
+                fixture.stage().hide();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void controlWheelZoomsCanvasAndUpdatesStatusWhilePlainWheelScrolls() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            editor.setProject(Project.blank(900, 900, Color.WHITE));
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MainController controller = fixture.controller();
+                CanvasView view = controller.getCanvasView();
+                Canvas canvas = view.getImageCanvas();
+                ScrollPane scrollPane = (ScrollPane) fixture.stage().getScene().lookup("#canvasScroll");
+
+                scroll(canvas, false, -40);
+                double scrollPosition = scrollPane.getVvalue();
+                assertTrue(scrollPosition > scrollPane.getVmin());
+                assertEquals(1.0, view.getZoom(), 1e-6);
+
+                scroll(canvas, true, 40);
+                assertEquals(1.25, view.getZoom(), 1e-6);
+                assertEquals("125 %", controller.getZoomLabel().getText());
+                assertEquals(scrollPosition, scrollPane.getVvalue(), 1e-6);
+
+                scroll(canvas, true, -40);
+                assertEquals(1.0, view.getZoom(), 1e-6);
+                assertEquals("100 %", controller.getZoomLabel().getText());
             } finally {
                 fixture.stage().hide();
             }
@@ -584,6 +618,14 @@ public class MainControllerEditingTest {
 
     private static void key(TextField input, KeyCode code) {
         input.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    }
+
+    private static void scroll(Node node, boolean controlDown, double deltaY) {
+        Point2D point = node.localToScene(100, 100);
+        node.fireEvent(new ScrollEvent(ScrollEvent.SCROLL, point.getX(), point.getY(), 0, 0,
+                false, controlDown, false, false, false, false, 0, deltaY, 0, deltaY,
+                ScrollEvent.HorizontalTextScrollUnits.NONE, 0, ScrollEvent.VerticalTextScrollUnits.NONE, 0,
+                0, new PickResult(node, point.getX(), point.getY())));
     }
 
     private static <T> T onFx(Callable<T> action) throws Exception {

@@ -17,6 +17,15 @@
         <module>shufflepix-client</module>
     </modules>
 
+    <profiles>
+        <profile>
+            <id>windows-desktop</id>
+            <modules>
+                <module>shufflepix-desktop</module>
+            </modules>
+        </profile>
+    </profiles>
+
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

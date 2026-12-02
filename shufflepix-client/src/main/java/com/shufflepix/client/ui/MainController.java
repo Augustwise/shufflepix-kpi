@@ -58,6 +58,7 @@ import javafx.scene.input.DataFormat;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -143,6 +144,7 @@ public class MainController {
         canvasView.setErrorHandler(this::showError);
         canvasView.setOnHiddenLayer(this::onDrawOnHiddenLayer);
         canvasScroll.setContent(canvasView);
+        canvasScroll.addEventFilter(ScrollEvent.SCROLL, this::onCanvasScroll);
 
         paletteBox.getChildren().add(new ColorPalette(editor::setStrokeColor, editor::setFillColor));
 
@@ -376,6 +378,18 @@ public class MainController {
     private void onRedo() {
         cancelOpacityPreview();
         safely(editor::redo);
+    }
+
+    private void onCanvasScroll(ScrollEvent event) {
+        if (!event.isControlDown() || event.getDeltaY() == 0) {
+            return;
+        }
+        if (event.getDeltaY() > 0) {
+            onZoomIn();
+        } else {
+            onZoomOut();
+        }
+        event.consume();
     }
 
     @FXML
