@@ -26,7 +26,11 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
 import javafx.scene.paint.ImagePattern;
+import javafx.scene.shape.LineTo;
+import javafx.scene.shape.MoveTo;
+import javafx.scene.shape.Path;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Scale;
 
@@ -36,11 +40,14 @@ public class CanvasView extends StackPane {
     public static final double MIN_ZOOM = 0.1;
     public static final double MAX_ZOOM = 8.0;
     private static final int CHECKER_SIZE = 8;
+    private static final int[] GRID_STEPS = {10, 50, 100, 500};
+    private static final double MIN_GRID_CELL_ON_SCREEN = 25;
     public static final ImagePattern CHECKERBOARD = checkerboard(CHECKER_SIZE, 0xFFDCDCDC);
 
     private final Editor editor;
     private final ScrollPane scrollPane;
     private final Canvas imageCanvas = new Canvas();
+    private final Path grid = new Path();
     private final Scale scale = new Scale(1, 1);
     private final EventHandler<MouseEvent> outsideTextPress = this::onScenePressed;
     private Consumer<RuntimeException> errorHandler = e -> { throw e; };
@@ -55,11 +62,11 @@ public class CanvasView extends StackPane {
         this.scrollPane = scrollPane;
         Group previewOverlay = new Group();
         previewOverlay.setMouseTransparent(true);
-        Rectangle previewClip = new Rectangle();
-        previewClip.widthProperty().bind(imageCanvas.widthProperty());
-        previewClip.heightProperty().bind(imageCanvas.heightProperty());
-        previewOverlay.setClip(previewClip);
-        Group group = new Group(imageCanvas, previewOverlay);
+        previewOverlay.setClip(canvasClip());
+        grid.setMouseTransparent(true);
+        grid.setStroke(Color.gray(0.5, 0.5));
+        grid.setClip(canvasClip());
+        Group group = new Group(imageCanvas, previewOverlay, grid);
         group.getTransforms().add(scale);
         getChildren().add(new Group(group));
         editor.setPreview(new CanvasPreviewRenderer(previewOverlay));
@@ -125,6 +132,48 @@ public class CanvasView extends StackPane {
         this.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
         scale.setX(this.zoom);
         scale.setY(this.zoom);
+        updateGrid();
+    }
+
+    public void setGridVisible(boolean visible) {
+        grid.setVisible(visible);
+    }
+
+    public int getGridStep() {
+        for (int step : GRID_STEPS) {
+            if (step * zoom >= MIN_GRID_CELL_ON_SCREEN) {
+                return step;
+            }
+        }
+        return GRID_STEPS[GRID_STEPS.length - 1];
+    }
+
+    Path getGrid() {
+        return grid;
+    }
+
+    private void updateGrid() {
+        double width = imageCanvas.getWidth();
+        double height = imageCanvas.getHeight();
+        int step = getGridStep();
+        // Keep lines one screen pixel wide and aligned to the pixel grid at any zoom.
+        double lineWidth = 1 / zoom;
+        double offset = lineWidth / 2;
+        grid.setStrokeWidth(lineWidth);
+        grid.getElements().clear();
+        for (int x = step; x < width; x += step) {
+            grid.getElements().addAll(new MoveTo(x + offset, 0), new LineTo(x + offset, height));
+        }
+        for (int y = step; y < height; y += step) {
+            grid.getElements().addAll(new MoveTo(0, y + offset), new LineTo(width, y + offset));
+        }
+    }
+
+    private Rectangle canvasClip() {
+        Rectangle clip = new Rectangle();
+        clip.widthProperty().bind(imageCanvas.widthProperty());
+        clip.heightProperty().bind(imageCanvas.heightProperty());
+        return clip;
     }
 
     public void setErrorHandler(Consumer<RuntimeException> errorHandler) {
@@ -263,6 +312,7 @@ public class CanvasView extends StackPane {
         Project project = editor.getProject();
         imageCanvas.setWidth(project.getWidth());
         imageCanvas.setHeight(project.getHeight());
+        updateGrid();
         editor.getPreview().clear();
     }
 

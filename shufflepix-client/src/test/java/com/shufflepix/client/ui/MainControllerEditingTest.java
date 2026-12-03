@@ -4,6 +4,7 @@ import com.shufflepix.client.config.ClientConfig;
 import com.shufflepix.client.core.Editor;
 import com.shufflepix.client.core.image.RasterImage;
 import com.shufflepix.client.core.model.Project;
+import com.shufflepix.client.core.render.LayerCompositor;
 import com.shufflepix.client.core.shape.LineShape;
 import com.shufflepix.client.core.style.Color;
 import com.shufflepix.client.core.tool.ShapeTool;
@@ -69,6 +70,7 @@ import java.util.function.DoubleSupplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -336,6 +338,97 @@ public class MainControllerEditingTest {
             }
             return null;
         });
+    }
+
+    @Test
+    void gridIsDrawnOverCanvasAdaptsToZoomAndCanBeHidden() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            editor.setProject(Project.blank(120, 80, Color.WHITE));
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MainController controller = fixture.controller();
+                CanvasView view = controller.getCanvasView();
+                Node drawing = view.getImageCanvas().getParent();
+
+                PixelReader shown = drawing.snapshot(null, null).getPixelReader();
+                assertNotEquals(Color.WHITE.toArgb(), shown.getArgb(50, 20));
+                assertNotEquals(Color.WHITE.toArgb(), shown.getArgb(20, 50));
+                assertEquals(Color.WHITE.toArgb(), shown.getArgb(20, 20));
+                assertEquals("Сітка: 50 пікселів", controller.getGridLabel().getText());
+                assertEquals(Color.WHITE.toArgb(), new LayerCompositor()
+                        .compose(editor.getProject(), Color.TRANSPARENT).getPixelReader().getArgb(50, 20));
+
+                controller.setZoom(4.0);
+                assertEquals("Сітка: 10 пікселів", controller.getGridLabel().getText());
+                assertEquals(0.25, view.getGrid().getStrokeWidth(), 1e-6);
+                controller.setZoom(0.1);
+                assertEquals("Сітка: 500 пікселів", controller.getGridLabel().getText());
+                controller.setZoom(1.0);
+
+                controller.getGridItem().setSelected(false);
+                assertFalse(controller.getGridLabel().isVisible());
+                assertEquals(Color.WHITE.toArgb(), drawing.snapshot(null, null).getPixelReader().getArgb(50, 20));
+                assertFalse(editor.getProject().isDirty());
+            } finally {
+                fixture.stage().close();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void rulersFollowZoomAndScrollingAndCanBeHidden() throws Exception {
+        onFx(() -> {
+            Editor editor = new Editor();
+            editor.setProject(Project.blank(3000, 2000, Color.WHITE));
+            Fixture fixture = openEditor(editor, new ImageFileService(), null);
+            try {
+                MainController controller = fixture.controller();
+                Parent root = fixture.stage().getScene().getRoot();
+                ScrollPane scroll = (ScrollPane) controller.getCanvasArea().getCenter();
+                root.layout();
+                assertLabelledTick(controller, 100);
+
+                scroll.setHvalue(0.5);
+                scroll.setVvalue(0.5);
+                root.layout();
+                assertLabelledTick(controller, 1500, 1000);
+
+                scroll.setHvalue(0);
+                scroll.setVvalue(0);
+                controller.setZoom(4.0);
+                root.layout();
+                assertLabelledTick(controller, 30);
+
+                controller.getRulersItem().setSelected(false);
+                root.layout();
+                assertFalse(controller.getCanvasArea().getTop().isVisible());
+                assertEquals(controller.getCanvasArea().getWidth(), scroll.getWidth(), 1e-6);
+                assertEquals(controller.getCanvasArea().getHeight(), scroll.getHeight(), 1e-6);
+                assertFalse(editor.getProject().isDirty());
+            } finally {
+                fixture.stage().close();
+            }
+            return null;
+        });
+    }
+
+    private static void assertLabelledTick(MainController controller, double value) {
+        assertLabelledTick(controller, value, value);
+    }
+
+    private static void assertLabelledTick(MainController controller, double x, double y) {
+        Node top = controller.getCanvasArea().getTop();
+        Node left = controller.getCanvasArea().getLeft();
+        Point2D onScene = controller.getCanvasView().getImageCanvas().localToScene(x, y);
+        int column = (int) Math.floor(top.sceneToLocal(onScene).getX());
+        int row = (int) Math.floor(left.sceneToLocal(onScene).getY());
+        // Only labelled ticks reach the outer edge of a ruler.
+        PixelReader topPixels = top.snapshot(null, null).getPixelReader();
+        PixelReader leftPixels = left.snapshot(null, null).getPixelReader();
+        assertNotEquals(topPixels.getArgb(column - 4, 0), topPixels.getArgb(column, 0));
+        assertNotEquals(leftPixels.getArgb(0, row - 2), leftPixels.getArgb(0, row));
     }
 
     @Test

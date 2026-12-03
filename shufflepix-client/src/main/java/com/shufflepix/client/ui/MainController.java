@@ -33,10 +33,13 @@ import com.shufflepix.common.image.PixelEffects;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
+import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -60,6 +63,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TransferMode;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -105,6 +109,7 @@ public class MainController {
     @FXML private CheckBox fillCheck;
     @FXML private ComboBox<String> fontCombo;
     @FXML private Spinner<Integer> fontSizeSpinner;
+    @FXML private BorderPane canvasArea;
     @FXML private ScrollPane canvasScroll;
     @FXML private ListView<Layer> layerList;
     @FXML private Button removeLayerButton;
@@ -114,6 +119,9 @@ public class MainController {
     @FXML private HBox paletteBox;
     @FXML private Label statusLabel;
     @FXML private Label zoomLabel;
+    @FXML private Label gridLabel;
+    @FXML private CheckMenuItem gridItem;
+    @FXML private CheckMenuItem rulersItem;
     @FXML private MenuItem undoItem;
     @FXML private MenuItem redoItem;
 
@@ -145,6 +153,10 @@ public class MainController {
         canvasView.setOnHiddenLayer(this::onDrawOnHiddenLayer);
         canvasScroll.setContent(canvasView);
         canvasScroll.addEventFilter(ScrollEvent.SCROLL, this::onCanvasScroll);
+        gridItem.selectedProperty().addListener((o, a, visible) -> canvasView.setGridVisible(visible));
+        gridLabel.visibleProperty().bind(gridItem.selectedProperty());
+        refreshGridLabel();
+        initializeRulers();
 
         paletteBox.getChildren().add(new ColorPalette(editor::setStrokeColor, editor::setFillColor));
 
@@ -190,6 +202,18 @@ public class MainController {
 
         editor.addChangeListener(this::refresh);
         refresh();
+    }
+
+    private void initializeRulers() {
+        Ruler top = new Ruler(Orientation.HORIZONTAL, canvasView);
+        Ruler left = new Ruler(Orientation.VERTICAL, canvasView);
+        for (Ruler ruler : List.of(top, left)) {
+            ruler.visibleProperty().bind(rulersItem.selectedProperty());
+            ruler.managedProperty().bind(rulersItem.selectedProperty());
+        }
+        BorderPane.setMargin(top, new Insets(0, 0, 0, Ruler.WIDTH));
+        canvasArea.setTop(top);
+        canvasArea.setLeft(left);
     }
 
     private void initializeTools() {
@@ -919,6 +943,11 @@ public class MainController {
         if (zoomLabel != null) {
             zoomLabel.setText(Math.round(canvasView.getZoom() * 100) + " %");
         }
+        refreshGridLabel();
+    }
+
+    private void refreshGridLabel() {
+        gridLabel.setText("Сітка: " + canvasView.getGridStep() + " пікселів");
     }
 
     private void setStatus(String text) {
@@ -980,6 +1009,22 @@ public class MainController {
 
     Label getZoomLabel() {
         return zoomLabel;
+    }
+
+    Label getGridLabel() {
+        return gridLabel;
+    }
+
+    CheckMenuItem getGridItem() {
+        return gridItem;
+    }
+
+    CheckMenuItem getRulersItem() {
+        return rulersItem;
+    }
+
+    BorderPane getCanvasArea() {
+        return canvasArea;
     }
 
     ListView<Layer> getLayerList() {
