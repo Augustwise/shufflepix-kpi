@@ -11,11 +11,14 @@ import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
 import javafx.scene.Group;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
@@ -45,6 +48,7 @@ public class CanvasView extends StackPane {
     private double zoom = 1.0;
     private int redrawCount;
     private TextInput textInput;
+    private Point2D dragOffset;
 
     public CanvasView(Editor editor, ScrollPane scrollPane) {
         this.editor = editor;
@@ -148,9 +152,38 @@ public class CanvasView extends StackPane {
             }
         });
         Project project = editor.getProject();
-        textInput = new TextInput(field, project, project.getActiveLayer(), editor.getCurrentStyle(), x, y);
-        getChildren().add(field);
+        Label handle = new Label("✥");
+        handle.setAccessibleText("Перемістити підпис");
+        handle.setTooltip(new Tooltip("Перетягніть, щоб перемістити підпис"));
+        handle.setCursor(Cursor.MOVE);
+        handle.setManaged(false);
+        handle.setStyle("-fx-background-color: -fx-control-inner-background; -fx-padding: 0 5;");
+        handle.setOnMousePressed(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                dragOffset = imageCanvas.sceneToLocal(e.getSceneX(), e.getSceneY()).subtract(textInput.anchor());
+                field.requestFocus();
+                e.consume();
+            }
+        });
+        handle.setOnMouseDragged(e -> {
+            if (dragOffset != null && e.isPrimaryButtonDown()) {
+                Point2D point = imageCanvas.sceneToLocal(e.getSceneX(), e.getSceneY()).subtract(dragOffset);
+                Point2D anchor = new Point2D(Math.clamp(point.getX(), 0, project.getWidth() - 1),
+                        Math.clamp(point.getY(), 0, project.getHeight() - 1));
+                textInput = textInput.at(anchor);
+                positionTextInput();
+                e.consume();
+            }
+        });
+        handle.setOnMouseReleased(e -> {
+            dragOffset = null;
+            e.consume();
+        });
+        textInput = new TextInput(field, handle, project, project.getActiveLayer(), editor.getCurrentStyle(),
+                new Point2D(x, y));
+        getChildren().addAll(field, handle);
         field.applyCss();
+        handle.applyCss();
         positionTextInput();
         field.requestFocus();
     }
@@ -165,7 +198,9 @@ public class CanvasView extends StackPane {
 
     private void positionTextInput() {
         TextField field = textInput.field();
-        Point2D anchor = sceneToLocal(imageCanvas.localToScene(textInput.x(), textInput.y()));
+        Label handle = textInput.handle();
+        double handleWidth = handle.prefWidth(-1);
+        Point2D anchor = sceneToLocal(imageCanvas.localToScene(textInput.anchor()));
         double width = field.prefWidth(-1);
         double height = field.prefHeight(-1);
         double x = anchor.getX();
@@ -175,12 +210,14 @@ public class CanvasView extends StackPane {
         if (viewport.getWidth() > 0 && viewport.getHeight() > 0) {
             Insets insets = scrollPane.getInsets();
             Point2D origin = sceneToLocal(scrollPane.localToScene(insets.getLeft(), insets.getTop()));
-            width = Math.min(width, viewport.getWidth());
+            handleWidth = Math.min(handleWidth, viewport.getWidth());
+            width = Math.min(width, viewport.getWidth() - handleWidth);
             height = Math.min(height, viewport.getHeight());
-            x = Math.clamp(x, origin.getX(), origin.getX() + (viewport.getWidth() - width));
+            x = Math.clamp(x, origin.getX(), origin.getX() + (viewport.getWidth() - handleWidth - width));
             y = Math.clamp(y, origin.getY(), origin.getY() + (viewport.getHeight() - height));
         }
         field.resizeRelocate(x, y, width, height);
+        handle.resizeRelocate(x + width, y, handleWidth, height);
     }
 
     private void onScenePressed(MouseEvent e) {
@@ -189,7 +226,7 @@ public class CanvasView extends StackPane {
         }
         Node target = e.getTarget() instanceof Node node ? node : null;
         for (Node node = target; node != null; node = node.getParent()) {
-            if (node == textInput.field()) {
+            if (node == textInput.field() || node == textInput.handle()) {
                 return;
             }
         }
@@ -208,15 +245,17 @@ public class CanvasView extends StackPane {
         cancelTextInput();
         if (!text.isBlank() && editor.getProject() == input.project()
                 && input.project().getActiveLayer() == input.layer() && input.layer().isVisible()) {
-            safely(() -> editor.commit(new TextLabel(editor.getPreview(), input.style(), input.x(), input.y(), text)));
+            safely(() -> editor.commit(new TextLabel(editor.getPreview(), input.style(),
+                    input.anchor().getX(), input.anchor().getY(), text)));
         }
     }
 
     void cancelTextInput() {
         if (textInput != null) {
-            TextField field = textInput.field();
+            TextInput input = textInput;
             textInput = null;
-            getChildren().remove(field);
+            dragOffset = null;
+            getChildren().removeAll(input.field(), input.handle());
         }
     }
 
@@ -263,7 +302,10 @@ public class CanvasView extends StackPane {
         }
     }
 
-    private record TextInput(TextField field, Project project, Layer layer, Style style, double x, double y) {
+    private record TextInput(TextField field, Label handle, Project project, Layer layer, Style style, Point2D anchor) {
+        TextInput at(Point2D point) {
+            return new TextInput(field, handle, project, layer, style, point);
+        }
     }
 
     public static ImagePattern checkerboard(int cellSize, int darkArgb) {

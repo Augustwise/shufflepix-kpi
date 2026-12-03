@@ -187,6 +187,15 @@ public class MainControllerEditingTest {
                 press(canvas, 60, 40);
                 input = textInput(view);
                 input.setText("Перший напис");
+                Node handle = view.getChildrenUnmodifiable().stream()
+                        .filter(node -> "Перемістити підпис".equals(node.getAccessibleText())).findFirst().orElseThrow();
+                press(handle, 3, 3);
+                mouse(handle, MouseEvent.MOUSE_DRAGGED, 23, 63);
+                mouse(handle, MouseEvent.MOUSE_RELEASED, 3, 3);
+                assertEquals(canvas.localToScene(70, 70).getX(), input.localToScene(0, 0).getX(), 1.0);
+                assertEquals(canvas.localToScene(70, 70).getY(),
+                        input.localToScene(0, input.getBaselineOffset()).getY(), 1.0);
+                assertFalse(editor.getHistory().canUndo());
                 key(input, KeyCode.ENTER);
                 assertNull(textInput(view));
                 assertTrue(editor.getProject().isDirty());
