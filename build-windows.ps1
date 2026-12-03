@@ -75,6 +75,7 @@ try {
     if ($Installer) {
         & $jpackage --type exe --name ShufflePix --app-version $appVersion `
             --app-image $appImage --dest $windowsDirectory --win-per-user-install --win-menu `
+            --install-dir ShufflePixApp `
             --win-upgrade-uuid 46fc30f0-2492-4d04-a7bc-b628cf758670
         if ($LASTEXITCODE -ne 0) { throw 'Creating the Windows installer failed.' }
         Write-Host "Installer: $(Join-Path $windowsDirectory "ShufflePix-$appVersion.exe")"
